@@ -1,4 +1,4 @@
-﻿import { useMemo } from 'react';
+import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
 import Chart from './Chart';
 import type { TrendRow, YoyRow } from '../api';
@@ -12,21 +12,13 @@ export default function TrendChart(props: Props) {
         return props.mode === 'window' ? windowOption(props.rows) : yoyOption(props.rows)
     }, [props])
 
-    return <Chart option={option} height={340} />
+    return <Chart option={option} height={360} />
 }
+
+const num = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 0 })
 
 // 轴名统一放在轴外侧，避免和顶部图例、绘图区重叠
 const NAME_TEXT = { color: '#666', fontSize: 12 }
-
-const grid = { left: 88, right: 24, top: 40, bottom: 52 }
-
-const xAxis = {
-    type: 'value' as const,
-    name: 'day offset',
-    nameLocation: 'middle' as const,
-    nameGap: 30,
-    nameTextStyle: NAME_TEXT,
-}
 
 const yAxis = {
     type: 'value' as const,
@@ -37,15 +29,34 @@ const yAxis = {
     nameTextStyle: NAME_TEXT,
 }
 
+/** 同一节日逐年对比：x 是相对节日的天数偏移，每年一条线 */
 function yoyOption(rows: YoyRow[]): EChartsOption {
     const years = Array.from(new Set(rows.map(r => r.yr))).sort()
 
     return {
-        tooltip: { trigger: 'axis' },
+        tooltip: {
+            trigger: 'axis',
+            formatter: (params: any) => {
+                const list: any[] = Array.isArray(params) ? params : [params]
+                if (!list.length) return ''
+                const offset = list[0].value?.[0]
+                const head = `<b>day ${offset > 0 ? `+${offset}` : offset}</b> (0 = holiday)`
+                const lines = list.map(
+                    (p) => `${p.marker}${p.seriesName} &nbsp; ${num(p.value?.[1])} sales/day`,
+                )
+                return [head, ...lines].join('<br/>')
+            },
+        },
         legend: { data: years.map(String), top: 0, left: 'center' },
-        grid,
-        xAxis: xAxis,
-        yAxis: yAxis,
+        grid: { left: 88, right: 24, top: 40, bottom: 52 },
+        xAxis: {
+            type: 'value',
+            name: 'days from holiday',
+            nameLocation: 'middle',
+            nameGap: 30,
+            nameTextStyle: NAME_TEXT,
+        },
+        yAxis,
         series: years.map((y) => ({
             name: String(y),
             type: 'line',
@@ -56,30 +67,55 @@ function yoyOption(rows: YoyRow[]): EChartsOption {
     }
 }
 
+/** 单一年份的真实日历序列：x 是具体日期 */
 function windowOption(rows: TrendRow[]): EChartsOption {
-    const points = rows.map((r) => [r.day_offset, r.sales])
-    const during = rows.filter((r) => r.holiday_phase === 'during').map((r) => r.day_offset)
-    const lo = during.length ? Math.min(...during) : null
-    const hi = during.length ? Math.max(...during) : null
+    const sorted = [...rows].sort((a, b) => a.d.localeCompare(b.d))
+    const labels = sorted.map((r) => r.d.slice(5)) // MM-DD
+    const during = sorted.filter((r) => r.holiday_phase === 'during')
 
     const series: any = {
+        name: 'sales',
         type: 'line',
         symbolSize: 4,
-        data: points,
+        data: sorted.map((r) => r.sales),
     }
-    if (lo !== null && hi !== null) {
+    if (during.length) {
         series.markArea = {
             silent: true,
             itemStyle: { color: 'rgba(255, 170, 0, 0.18)' },
-            data: [[{ xAxis: lo }, { xAxis: hi }]],
+            data: [[
+                { xAxis: during[0].d.slice(5) },
+                { xAxis: during[during.length - 1].d.slice(5) },
+            ]],
+            label: { show: true, position: 'insideTop', formatter: 'holiday', color: '#b06f00', fontSize: 11 },
         }
     }
 
     return {
-        tooltip: { trigger: 'axis' },
-        grid,
-        xAxis: xAxis,
-        yAxis: yAxis,
+        tooltip: {
+            trigger: 'axis',
+            formatter: (params: any) => {
+                const p = Array.isArray(params) ? params[0] : params
+                const row = sorted[p.dataIndex]
+                if (!row) return ''
+                return [
+                    `<b>${row.d}</b> · ${row.holiday_phase}`,
+                    `sales ${num(row.sales)} / day`,
+                    `qty ${num(row.qty)}`,
+                ].join('<br/>')
+            },
+        },
+        grid: { left: 88, right: 24, top: 32, bottom: 72 },
+        xAxis: {
+            type: 'category',
+            data: labels,
+            name: 'date',
+            nameLocation: 'middle',
+            nameGap: 50,
+            nameTextStyle: NAME_TEXT,
+            axisLabel: { fontSize: 11, rotate: 45, color: '#666' },
+        },
+        yAxis,
         series: [series],
     }
 }

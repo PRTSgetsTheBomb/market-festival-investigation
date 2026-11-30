@@ -1,72 +1,108 @@
 import { useEffect, useState } from 'react'
 import {
   api,
-  HOLIDAYS,
-  BIZ_GROUPS,
+  type ApiResult,
   type ComparisonRow,
   type TopProductRow,
   type TrendRow,
   type YoyRow,
 } from './api'
 import TopBar from './components/TopBar'
-import YearSelect from './components/YearSelect'
 import HolidaySelect from './components/HolidaySelect'
+import CategorySelect from './components/CategorySelect'
+import YearSelect from './components/YearSelect'
 import TrendChart from './components/TrendChart'
 import ComparisonChart from './components/ComparisonChart'
 import ProductTable from './components/ProductTable'
 import './styles/App.css'
 
-// 数据快照截止 2026-10-22，这两个节日 2026 年的窗口还落在截止日之后
+// 数据快照截止 2026-10-22，这两个节日在 2026 年的窗口在截止日之后
 const HOLIDAY_NOTES: Record<string, string> = {
-    'Melbourne Cup':
-        '2026 not covered yet: the window starts on 2026-10-20 but the data snapshot ends on 2026-10-22, so only 3 of 29 days exist.',
-    'Christmas & New Year':
-        '2026 not covered yet: the holiday falls after the data snapshot ends on 2026-10-22, so there is no 2026 data.',
+  'Melbourne Cup':
+    '2026 not covered yet: the window starts on 2026-10-20 but the data snapshot ends on 2026-10-22, so only 3 of 29 days exist.',
+  'Christmas & New Year':
+    '2026 not covered yet: the holiday falls after the data snapshot ends on 2026-10-22, so there is no 2026 data.',
 }
 
-export default function App() {
-  const [holiday, setHoliday] = useState('Easter');
-  const [bizGroup, setBizGroup] = useState(''); // Store total
-  const [yr, setYr] = useState(2024);
+interface Query<T> {
+  data: T[]
+  loading: boolean
+  error: string | null
+}
 
-  const [yoy, setYoy] = useState<YoyRow[]>([]);
-  const [trend, setTrend] = useState<TrendRow[]>([]);
-  const [comparison, setComparison] = useState<ComparisonRow[]>([]);
-  const [products, setProducts] = useState<TopProductRow[]>([]);
-
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+function useApiData<T>(load: () => Promise<ApiResult<T>>, deps: unknown[]): Query<T> {
+  const [state, setState] = useState<Query<T>>({ data: [], loading: true, error: null })
 
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true)
-    setError(null)
+    let cancelled = false
+    setState((prev) => ({ ...prev, loading: true, error: null }))
 
-    Promise.all([
-      api.yoy(holiday, bizGroup || undefined),
-      api.trend(holiday, bizGroup || undefined),
-      api.comparison(holiday, yr),
-      api.topProducts(holiday, yr, 20),
-    ])
-      .then(([y, t, c, p]) => {
-        if (cancelled) return;
-        setYoy(y.data);
-        setTrend(t.data);
-        setComparison(c.data);
-        setProducts(p.data);
+    load()
+      .then((res) => {
+        if (!cancelled) setState({ data: res.data, loading: false, error: null })
       })
       .catch((e: unknown) => {
-        if (cancelled) return;
-        setError(e instanceof Error ? e.message : 'Unknown error');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (cancelled) return
+        setState({ data: [], loading: false, error: e instanceof Error ? e.message : 'Unknown error' })
       })
 
     return () => {
       cancelled = true
     }
-  }, [holiday, bizGroup, yr])
+  }, deps)
+
+  return state
+}
+
+function HolidayNote({ holiday }: { holiday: string }) {
+  const note = HOLIDAY_NOTES[holiday]
+  if (!note) return null
+  return <p className='holiday-note'>{note}</p>
+}
+
+/**
+ * 节日的 yr 是事件所在年，而窗口会跨年（Christmas 2024 = 2024-11-26 … 2025-01-22），
+ * 所以不能用日历日期的年份过滤。c_calendar 里 d − day_offset 恒等于事件起始日，
+ * 取它的年份即得节日的 yr。
+ */
+function holidayYear(d: string, dayOffset: number): number {
+  const start = new Date(`${d}T00:00:00`)
+  start.setDate(start.getDate() - dayOffset)
+  return start.getFullYear()
+}
+
+export default function App() {
+  // 全页共用一套上下文：
+  //   holiday  → 四张图共用（页面在讲同一个节日）
+  //   bizGroup → 两张趋势图共用（同一个量，两种画法）
+  //   yr       → 三个按年份取数的区块共用
+  // 区块内的下拉绑定的是同一份 state，在哪儿改都行。
+  const [holiday, setHoliday] = useState('Easter')
+  const [bizGroup, setBizGroup] = useState('') // Store total
+  const [yr, setYr] = useState(2024)
+
+  const yoy = useApiData<YoyRow>(
+    () => api.yoy(holiday, bizGroup || undefined),
+    [holiday, bizGroup],
+  )
+  const trend = useApiData<TrendRow>(
+    () => api.trend(holiday, bizGroup || undefined),
+    [holiday, bizGroup],
+  )
+  const comparison = useApiData<ComparisonRow>(
+    () => api.comparison(holiday, yr),
+    [holiday, yr],
+  )
+  const products = useApiData<TopProductRow>(
+    () => api.topProducts(holiday, yr, 20),
+    [holiday, yr],
+  )
+
+  const loading = yoy.loading || trend.loading || comparison.loading || products.loading
+  const error = yoy.error ?? trend.error ?? comparison.error ?? products.error
+
+  // 日序列按所选节日年份取真实日期，避免多年数据挤在同一个 day_offset 上
+  const windowRows = trend.data.filter((r) => holidayYear(r.d, r.day_offset) === yr)
 
   return (
     <main className="app">
@@ -78,13 +114,13 @@ export default function App() {
       <TopBar
         holiday={holiday}
         bizGroup={bizGroup}
+        yr={yr}
         onHoliday={setHoliday}
         onBizGroup={setBizGroup}
+        onYear={setYr}
       />
 
-      {HOLIDAY_NOTES[holiday] && (
-        <p className='holiday-note'>{HOLIDAY_NOTES[holiday]}</p>
-      )}
+      <HolidayNote holiday={holiday} />
 
       {error && (
         <div className='error-message'>
@@ -94,32 +130,58 @@ export default function App() {
       {loading && <div className='loading'>loading...</div>}
 
       <section className='section'>
-        <h2>Year over year - {holiday}</h2>
-        <TrendChart rows={yoy} />
-      </section>
-
-      <section className='section'>
-        <h2>Daily Series {bizGroup || 'store local'}</h2>
-        <TrendChart rows={trend} mode="window" />
+        <div className='section-header'>
+          <h2>Year over year - {holiday}</h2>
+          <div className='section-controls'>
+            <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
+            <CategorySelect bizGroup={bizGroup} onBizGroup={setBizGroup} />
+          </div>
+        </div>
+        <p className='section-hint'>one line per year, aligned on the holiday</p>
+        <TrendChart rows={yoy.data} />
       </section>
 
       <section className='section'>
         <div className='section-header'>
-          <h2>Category index</h2>
+          <h2>Daily Series - {holiday} {yr}</h2>
+          <div className='section-controls'>
+            <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
+            <CategorySelect bizGroup={bizGroup} onBizGroup={setBizGroup} />
+            <YearSelect yr={yr} onYear={setYr} />
+          </div>
+        </div>
+        <p className='section-hint'>
+          every day of the {yr} window · {bizGroup || 'store total'}
+        </p>
+        {windowRows.length === 0
+          ? <p className='empty-hint'>No daily data for {yr} — see the note above.</p>
+          : <TrendChart rows={windowRows} mode="window" />}
+      </section>
+
+      <section className='section'>
+        <div className='section-header'>
+          <h2>Category index - {holiday} {yr}</h2>
           <div className='section-controls'>
             <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
             <YearSelect yr={yr} onYear={setYr} />
           </div>
         </div>
-        <ComparisonChart rows={comparison} />
+        <p className='section-hint'>
+          holiday sales ÷ normal day of the same weekday, per category
+        </p>
+        <ComparisonChart rows={comparison.data} />
       </section>
 
       <section className='section'>
         <div className='section-header'>
-          <h2>Top products - {holiday}</h2>
-          <YearSelect yr={yr} onYear={setYr} />
+          <h2>Top products - {holiday} {yr}</h2>
+          <div className='section-controls'>
+            <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
+            <YearSelect yr={yr} onYear={setYr} />
+          </div>
         </div>
-        <ProductTable rows={products} />
+        <p className='section-hint'>ranked by extra sales against the normal weekdays</p>
+        <ProductTable rows={products.data} />
       </section>
     </main>
   )
