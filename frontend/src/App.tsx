@@ -103,6 +103,12 @@ export default function App() {
 
   // 日序列按所选节日年份取真实日期，避免多年数据挤在同一个 day_offset 上
   const windowRows = trend.data.filter((r) => holidayYear(r.d, r.day_offset) === yr)
+  // 该节日的完整 day_offset 轴（跨年份取并集），两张趋势图共用它才能逐点对齐
+  const offsets = Array.from(new Set(trend.data.map((r) => r.day_offset))).sort((a, b) => a - b)
+  // 节期高亮区间同样共用，两张图的高亮带位置一致
+  const duringOffsets = Array.from(
+    new Set(trend.data.filter((r) => r.holiday_phase === 'during').map((r) => r.day_offset)),
+  ).sort((a, b) => a - b)
 
   return (
     <main className="app">
@@ -138,7 +144,7 @@ export default function App() {
           </div>
         </div>
         <p className='section-hint'>one line per year, aligned on the holiday</p>
-        <TrendChart rows={yoy.data} />
+        <TrendChart rows={yoy.data} offsets={offsets} duringOffsets={duringOffsets} />
       </section>
 
       <section className='section'>
@@ -155,7 +161,7 @@ export default function App() {
         </p>
         {windowRows.length === 0
           ? <p className='empty-hint'>No daily data for {yr} — see the note above.</p>
-          : <TrendChart rows={windowRows} mode="window" />}
+          : <TrendChart rows={windowRows} mode="window" offsets={offsets} duringOffsets={duringOffsets} />}
       </section>
 
       <section className='section'>
