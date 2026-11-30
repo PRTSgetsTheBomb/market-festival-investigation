@@ -9,10 +9,20 @@ import {
   type YoyRow,
 } from './api'
 import TopBar from './components/TopBar'
+import YearSelect from './components/YearSelect'
+import HolidaySelect from './components/HolidaySelect'
 import TrendChart from './components/TrendChart'
 import ComparisonChart from './components/ComparisonChart'
 import ProductTable from './components/ProductTable'
 import './styles/App.css'
+
+// 数据快照截止 2026-10-22，这两个节日 2026 年的窗口还落在截止日之后
+const HOLIDAY_NOTES: Record<string, string> = {
+    'Melbourne Cup':
+        '2026 not covered yet: the window starts on 2026-10-20 but the data snapshot ends on 2026-10-22, so only 3 of 29 days exist.',
+    'Christmas & New Year':
+        '2026 not covered yet: the holiday falls after the data snapshot ends on 2026-10-22, so there is no 2026 data.',
+}
 
 export default function App() {
   const [holiday, setHoliday] = useState('Easter');
@@ -68,11 +78,13 @@ export default function App() {
       <TopBar
         holiday={holiday}
         bizGroup={bizGroup}
-        yr={yr}
         onHoliday={setHoliday}
         onBizGroup={setBizGroup}
-        onYear={setYr}
       />
+
+      {HOLIDAY_NOTES[holiday] && (
+        <p className='holiday-note'>{HOLIDAY_NOTES[holiday]}</p>
+      )}
 
       {error && (
         <div className='error-message'>
@@ -92,12 +104,21 @@ export default function App() {
       </section>
 
       <section className='section'>
-        <h2>Category index - {holiday} {yr}</h2>
+        <div className='section-header'>
+          <h2>Category index</h2>
+          <div className='section-controls'>
+            <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
+            <YearSelect yr={yr} onYear={setYr} />
+          </div>
+        </div>
         <ComparisonChart rows={comparison} />
       </section>
 
       <section className='section'>
-        <h2>Top products - {holiday} {yr}</h2>
+        <div className='section-header'>
+          <h2>Top products - {holiday}</h2>
+          <YearSelect yr={yr} onYear={setYr} />
+        </div>
         <ProductTable rows={products} />
       </section>
     </main>

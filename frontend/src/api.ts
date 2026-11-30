@@ -22,6 +22,8 @@ export interface TopProductRow {
     during_sales: number
     expect_sales: number
     uplift: number
+    ratio: number | null 
+    flag: string
 }
 
 export interface YoyRow {
@@ -49,6 +51,8 @@ export const HOLIDAYS = [
     'Melbourne Cup',
     'Mothers Day',
 ] as const
+
+export const YEARS = [2023, 2024, 2025, 2026] as const
 
 export const BIZ_GROUPS = [
     'Asian Grocery',

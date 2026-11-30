@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+﻿import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
 import Chart from './Chart';
 import type { TrendRow, YoyRow } from '../api';
@@ -15,15 +15,37 @@ export default function TrendChart(props: Props) {
     return <Chart option={option} height={340} />
 }
 
+// 轴名统一放在轴外侧，避免和顶部图例、绘图区重叠
+const NAME_TEXT = { color: '#666', fontSize: 12 }
+
+const grid = { left: 88, right: 24, top: 40, bottom: 52 }
+
+const xAxis = {
+    type: 'value' as const,
+    name: 'day offset',
+    nameLocation: 'middle' as const,
+    nameGap: 30,
+    nameTextStyle: NAME_TEXT,
+}
+
+const yAxis = {
+    type: 'value' as const,
+    name: 'sales / day',
+    nameLocation: 'middle' as const,
+    nameRotate: 90,
+    nameGap: 62,
+    nameTextStyle: NAME_TEXT,
+}
+
 function yoyOption(rows: YoyRow[]): EChartsOption {
     const years = Array.from(new Set(rows.map(r => r.yr))).sort()
 
     return {
         tooltip: { trigger: 'axis' },
-        legend: { data: years.map(String), top: 0 },
-        grid: { left: 64, right: 24, top: 40, bottom: 44 },
-        xAxis: { type: 'value', name: 'day offset', nameLocation: 'middle', nameGap: 28 },
-        yAxis: { type: 'value', name: 'sales / day' },
+        legend: { data: years.map(String), top: 0, left: 'center' },
+        grid,
+        xAxis: xAxis,
+        yAxis: yAxis,
         series: years.map((y) => ({
             name: String(y),
             type: 'line',
@@ -55,9 +77,9 @@ function windowOption(rows: TrendRow[]): EChartsOption {
 
     return {
         tooltip: { trigger: 'axis' },
-        grid: { left: 64, right: 24, top: 20, bottom: 44 },
-        xAxis: { type: 'value', name: 'day offset', nameLocation: 'middle', nameGap: 28 },
-        yAxis: { type: 'value', name: 'sales / day' },
+        grid,
+        xAxis: xAxis,
+        yAxis: yAxis,
         series: [series],
     }
 }
