@@ -17,6 +17,12 @@ export default function TrendChart(props: Props) {
 
 const num = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 0 })
 
+const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+function weekday(d: string): string {
+    return WEEKDAY[new Date(`${d}T00:00:00`).getDay()]
+}
+
 // 轴名统一放在轴外侧，避免和顶部图例、绘图区重叠
 const NAME_TEXT = { color: '#666', fontSize: 12 }
 
@@ -70,8 +76,7 @@ function yoyOption(rows: YoyRow[]): EChartsOption {
 /** 单一年份的真实日历序列：x 是具体日期 */
 function windowOption(rows: TrendRow[]): EChartsOption {
     const sorted = [...rows].sort((a, b) => a.d.localeCompare(b.d))
-    const labels = sorted.map((r) => r.d.slice(5)) // MM-DD
-    const during = sorted.filter((r) => r.holiday_phase === 'during')
+    const labels = sorted.map((r) => `${r.d.slice(5)} ${weekday(r.d)}`)
 
     const series: any = {
         name: 'sales',
@@ -79,13 +84,15 @@ function windowOption(rows: TrendRow[]): EChartsOption {
         symbolSize: 4,
         data: sorted.map((r) => r.sales),
     }
-    if (during.length) {
+    // 用类目索引定位节期，避免依赖标签文字格式
+    const duringIdx = sorted.flatMap((r, i) => (r.holiday_phase === 'during' ? [i] : []))
+    if (duringIdx.length) {
         series.markArea = {
             silent: true,
             itemStyle: { color: 'rgba(255, 170, 0, 0.18)' },
             data: [[
-                { xAxis: during[0].d.slice(5) },
-                { xAxis: during[during.length - 1].d.slice(5) },
+                { xAxis: duringIdx[0] },
+                { xAxis: duringIdx[duringIdx.length - 1] },
             ]],
             label: { show: true, position: 'insideTop', formatter: 'holiday', color: '#b06f00', fontSize: 11 },
         }
@@ -99,7 +106,7 @@ function windowOption(rows: TrendRow[]): EChartsOption {
                 const row = sorted[p.dataIndex]
                 if (!row) return ''
                 return [
-                    `<b>${row.d}</b> · ${row.holiday_phase}`,
+                    `<b>${row.d} (${weekday(row.d)})</b> · ${row.holiday_phase}`,
                     `sales ${num(row.sales)} / day`,
                     `qty ${num(row.qty)}`,
                 ].join('<br/>')
@@ -113,7 +120,7 @@ function windowOption(rows: TrendRow[]): EChartsOption {
             nameLocation: 'middle',
             nameGap: 50,
             nameTextStyle: NAME_TEXT,
-            axisLabel: { fontSize: 11, rotate: 45, color: '#666' },
+            axisLabel: { fontSize: 10, rotate: 45, color: '#666' },
         },
         yAxis,
         series: [series],
