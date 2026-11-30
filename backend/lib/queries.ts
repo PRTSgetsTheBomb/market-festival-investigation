@@ -55,9 +55,13 @@ export async function getComparison(holiday: string, yr?: number): Promise<Compa
 /** 获取节假日期间销量增长最多的商品明细 */
 export async function getTopProducts(holiday: string, yr: number, limit: number): Promise<TopProductRow[]> {
     return q<TopProductRow> (
+        // 分类用 c_category_map 映射成和 c_daily_group 同一套 biz_group，
+        // 这样 Top products 的 category 能和 Category index 的柱子对上；
+        // 291874（SPECIAL PRICE $1）挂在 12.NO PRICE 下，按 c_daily_group 的规则单独算作 Manual Price
         `SELECT l.product_code, 
                 COALESCE(NULLIF(p.ChineseName, ''), NULLIF(p.KoreanName, ''), p.Description) AS name,
-                p.CategoryName AS category,
+                CASE WHEN l.product_code = '291874' THEN 'Manual Price'
+                     ELSE COALESCE(m.biz_group, 'Uncategorised') END AS category,
                 ROUND(l.during_sales, 2) AS during_sales,
                 ROUND(l.expect_sales, 2) AS expect_sales,
                 ROUND(l.uplift, 2) AS uplift,
@@ -65,6 +69,7 @@ export async function getTopProducts(holiday: string, yr: number, limit: number)
                 l.flag
         FROM c_sku_lift l
         LEFT JOIN product p ON p.ProductCode = l.product_code
+        LEFT JOIN c_category_map m ON m.category_name = p.CategoryName
         WHERE l.holiday = ? AND l.yr = ?
         ORDER BY l.uplift DESC
         LIMIT ?`,

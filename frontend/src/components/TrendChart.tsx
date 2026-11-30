@@ -112,7 +112,8 @@ const realPoints = (params: unknown): any[] =>
  * YoY tooltip 标题：星期 + 阶段描述。
  * 节期内不叫「after」—— 用 during 的首尾两天（duringOffsets）判断归属，
  * 「节后 N 天」也是从节期最后一天数，而不是从 day 0 数。
- * 阴历节日（中秋、春节）每年星期不同，这种情况不写星期，免得给出并不存在的共性。
+ * 星期仅在四年同一天时显示：阳历节日（Easter、Anzac Day）每年落在同一星期，
+ * 阴历节日（Zhongqiu、Lunar New Year）每年不同，就不显示，免得给出并不存在的共性。
  */
 function yoyHead(
     offset: number,

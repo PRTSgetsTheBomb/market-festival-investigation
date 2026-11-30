@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
                 holiday,
                 yr,
                 rows: data.length,
-                note: 'uplift = during_sales - expect_sales; product 291874 is the manual-price placeholder.',
+                note: 'uplift = during_sales - expect_sales; category is the biz_group from c_category_map (same taxonomy as the category index); product 291874 is the manual-price placeholder.',
             },
         })
     } catch (err) {

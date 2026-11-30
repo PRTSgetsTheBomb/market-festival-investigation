@@ -21,7 +21,7 @@ export interface ComparisonRow {
 export interface TopProductRow {
     product_code: string 
     name: string | null 
-    category: string | null 
+    category: string        // c_category_map 映射后的 biz_group
     during_sales: number 
     expect_sales: number 
     uplift: number 

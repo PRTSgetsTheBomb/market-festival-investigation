@@ -18,7 +18,7 @@ export interface ComparisonRow {
 export interface TopProductRow {
     product_code: string
     name: string | null
-    category: string | null
+    category: string
     during_sales: number
     expect_sales: number
     uplift: number
