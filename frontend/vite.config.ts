@@ -1,9 +1,19 @@
-import { defineConfig } from 'vite'
+import { realpathSync } from 'node:fs'
+import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import react from '@vitejs/plugin-react'
+
+// 本项目常用目录联接（junction）打开，如 Desktop\dsh -> G:\dsh。
+// Vite 会把模块 id 解析成真实路径（G:\...），但默认 fs.allow 只含联接路径（C:\...），
+// 导致所有模块加载被拒、退化成原样返回 .tsx 源码。这里把真实路径也加入白名单。
+const projectRoot = process.cwd()
+const realRoot = realpathSync.native(projectRoot)
 
 export default defineConfig({
   plugins: [react()],
   server: {
+    fs: {
+      allow: [searchForWorkspaceRoot(projectRoot), realRoot],
+    },
     port: 5173,
     proxy: {
       '/api': {
