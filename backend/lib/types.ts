@@ -33,6 +33,7 @@ export interface TopProductRow {
 export interface YoyRow {
     yr: number 
     day_offset: number 
+    d: string 
     sales: number
     qty: number
 }

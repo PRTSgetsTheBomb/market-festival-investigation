@@ -76,12 +76,17 @@ export async function getTopProducts(holiday: string, yr: number, limit: number)
 export async function getYoy(holiday: string, bizGroup?: string): Promise<YoyRow[]> {
     if(!bizGroup) {
         return q<YoyRow> (
-            `SELECT yr, day_offset,
-                    ROUND(sales_per_day, 0) AS sales,
-                    ROUND(qty_per_day, 0) AS qty
-            FROM v_yoy
-            WHERE holiday = ?
-            ORDER BY day_offset, yr`,
+            // v_yoy 只有聚合值，日期从 c_calendar 取（同一 holiday+yr+day_offset 只有一个日期）
+            `SELECT v.yr, v.day_offset,
+                    ROUND(v.sales_per_day, 0) AS sales,
+                    ROUND(v.qty_per_day, 0) AS qty,
+                    MIN(c.d) AS d
+            FROM v_yoy v
+            JOIN ${CAL} c
+                ON c.holiday = v.holiday AND c.yr = v.yr AND c.day_offset = v.day_offset
+            WHERE v.holiday = ?
+            GROUP BY v.yr, v.day_offset, v.sales_per_day, v.qty_per_day
+            ORDER BY v.day_offset, v.yr`,
             [holiday],
         )
     }
@@ -89,7 +94,8 @@ export async function getYoy(holiday: string, bizGroup?: string): Promise<YoyRow
     return q<YoyRow> (
         `SELECT c.yr, c.day_offset,
                 ROUND(AVG(g.sales), 0) AS sales,
-                ROUND(AVG(g.qty), 0)   AS qty
+                ROUND(AVG(g.qty), 0)   AS qty,
+                MIN(c.d) AS d
         FROM ${CAL} c
         JOIN ${GRP} g ON g.d = c.d
         WHERE c.holiday = ? AND g.biz_group = ?

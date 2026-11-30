@@ -58,7 +58,7 @@ DB_NAME=prod_20261023
 
 | 接口 | 参数 | 说明 |
 | --- | --- | --- |
-| `GET /api/yoy` | `holiday` 必填，`biz_group` 选填 | 节庆窗口内的同比日曲线。不传 `biz_group` 读现成的 `v_yoy` 视图，传了就实时聚合 |
+| `GET /api/yoy` | `holiday` 必填，`biz_group` 选填 | 节庆窗口内的同比日曲线，每行带 `yr` / `day_offset` / 真实日期 `d`。不传 `biz_group` 读现成的 `v_yoy` 视图（日期从 `c_calendar` 取），传了就实时聚合 |
 | `GET /api/trend` | `holiday` 必填，`biz_group` 选填 | 窗口内每日 `sales` / `qty`，附 `day_offset` 与 `before` / `during` / `after` 相位 |
 | `GET /api/comparison` | `holiday` 必填，`yr` 选填 | 各业务组的星期对齐指数 `idx`（1.00 为常态） |
 | `GET /api/top-products` | `holiday` 必填，`yr` 选填（默认 2024），`limit` 选填（1–100，默认 20） | 按 `uplift` 降序的爆款商品 |

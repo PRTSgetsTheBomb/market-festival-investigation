@@ -108,10 +108,48 @@ const isBand = (p: { seriesName?: string }) => p.seriesName === BAND_NAME
 const realPoints = (params: unknown): any[] =>
     (Array.isArray(params) ? params : [params]).filter((p) => !isBand(p))
 
+/**
+ * YoY tooltip 标题：星期 + 阶段描述。
+ * 节期内不叫「after」—— 用 during 的首尾两天（duringOffsets）判断归属，
+ * 「节后 N 天」也是从节期最后一天数，而不是从 day 0 数。
+ * 阴历节日（中秋、春节）每年星期不同，这种情况不写星期，免得给出并不存在的共性。
+ */
+function yoyHead(
+    offset: number,
+    years: number[],
+    rowOf: Map<string, YoyRow>,
+    during: number[],
+): string {
+    const dows = new Set<string>()
+    years.forEach((y) => {
+        const row = rowOf.get(`${y}:${offset}`)
+        if (row) dows.add(weekday(row.d))
+    })
+    const dow = dows.size === 1 ? `${[...dows][0]} · ` : ''
+
+    const first = during[0]
+    const last = during[during.length - 1]
+    const count = during.length
+    const k = during.indexOf(offset) + 1
+
+    let phrase: string
+    if (k > 0) {
+        phrase = count === 1 ? 'holiday' : `holiday day ${k} of ${count}`
+    } else if (first !== undefined && offset < first) {
+        const n = first - offset
+        phrase = `${n} day${n === 1 ? '' : 's'} before holiday`
+    } else {
+        const n = last !== undefined ? offset - last : offset
+        phrase = `${n} day${n === 1 ? '' : 's'} after holiday`
+    }
+    return `<b>${dow}${phrase}</b>`
+}
+
 /** 同一节日逐年对比：x 是相对节日的天数偏移，每年一条线 */
 function yoyOption(rows: YoyRow[], offsets: number[], duringOffsets: number[]): EChartsOption {
     const years = Array.from(new Set(rows.map(r => r.yr))).sort()
-    const salesOf = new Map(rows.map((r) => [`${r.yr}:${r.day_offset}`, r.sales]))
+    const rowOf = new Map(rows.map((r) => [`${r.yr}:${r.day_offset}`, r]))
+    const during = [...duringOffsets].sort((a, b) => a - b)
 
     return {
         tooltip: {
@@ -120,10 +158,12 @@ function yoyOption(rows: YoyRow[], offsets: number[], duringOffsets: number[]): 
                 const list = realPoints(params)
                 if (!list.length) return ''
                 const offset = Number(list[0].axisValue)
-                const head = `<b>day ${offset > 0 ? `+${offset}` : offset}</b> (0 = holiday)`
-                const lines = list.map(
-                    (p) => `${p.marker}${p.seriesName} &nbsp; ${num(p.value)} sales/day`,
-                )
+                const head = yoyHead(offset, years, rowOf, during)
+                const lines = list.map((p) => {
+                    const row = rowOf.get(`${p.seriesName}:${offset}`)
+                    const when = row ? `${row.d} ${weekday(row.d)}` : '—'
+                    return `${p.marker}${p.seriesName} &nbsp;<span style="color:#999">${when}</span>&nbsp; ${num(p.value)} sales/day`
+                })
                 return [head, ...lines].join('<br/>')
             },
         },
@@ -146,7 +186,7 @@ function yoyOption(rows: YoyRow[], offsets: number[], duringOffsets: number[]): 
                 smooth: true,
                 symbolSize: 4,
                 z: 3,
-                data: offsets.map((o) => salesOf.get(`${y}:${o}`) ?? null),
+                data: offsets.map((o) => rowOf.get(`${y}:${o}`)?.sales ?? null),
             })),
             bandSeries(offsets, duringOffsets),
         ].filter(Boolean) as EChartsOption['series'],
