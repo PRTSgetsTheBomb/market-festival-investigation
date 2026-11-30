@@ -1,0 +1,29 @@
+.flag-note {
+  padding: 14px 10px 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #666;
+  text-align: left;
+  font-weight: normal;
+}
+
+.flag-note-title {
+  margin-bottom: 6px;
+  color: #888;
+}
+
+.flag-note-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 56px;
+}
+
+.flag-note-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flag-note-list b {
+  color: #444;
+}
