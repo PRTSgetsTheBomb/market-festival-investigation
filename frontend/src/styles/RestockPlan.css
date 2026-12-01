@@ -366,7 +366,7 @@
   line-height: 1.7;
 }
 
-/* Summary by category：品类左侧色点表示备货分位口径，Units/Cost 用数据条表示占比 */
+/* Summary by category：品类左侧色点表示备货分位口径；数字后跟该列的占比 */
 .cat-dot {
   display: inline-block;
   width: 8px;
@@ -384,54 +384,14 @@
   background: #2563eb;
 }
 
-.restock-table--summary .bar-cell {
-  position: relative;
-  min-width: 130px;
-}
-
-.cell-bar {
-  position: absolute;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  height: 18px;
-  width: var(--w);
-  border-radius: 3px;
-  pointer-events: auto;
-  cursor: default;
-}
-
-.cell-track {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  height: 18px;
-  border-radius: 3px;
-  background: #f3f5f8;
-  pointer-events: none;
-}
-
-.cell-bar--units {
-  background: #2563eb;
-  opacity: 0.22;
-}
-
-.cell-bar--cost {
-  background: #d97706;
-  opacity: 0.25;
-}
-
-.restock-table--summary .cell-value {
-  position: relative;
-}
-
-.cell-pct {
-  margin-left: 8px;
+.restock-table--summary .cell-pct {
+  display: inline-block;
+  min-width: 42px;
+  margin-left: 10px;
   font-size: 12px;
   font-weight: 400;
-  color: #9a9a9a;
+  color: #5f6672;
+  text-align: right;
 }
 
 .restock-table--summary tfoot .summary-total td {

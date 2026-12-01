@@ -321,29 +321,13 @@ export default function RestockPlan() {
                                             {g.biz_group}
                                         </td>
                                         <td className="num">{g.skus}</td>
-                                        <td className="num bar-cell">
-                                            <span className="cell-track" aria-hidden="true" />
-                                            <span
-                                                className="cell-bar cell-bar--units"
-                                                style={{ '--w': `${unitShare * 100}%` } as React.CSSProperties}
-                                                title={`${num(g.order_qty)} units = ${formatShare(unitShare)} of all recommended units`}
-                                            />
-                                            <span className="cell-value">
-                                                {num(g.order_qty)}
-                                                <span className="cell-pct">{formatShare(unitShare)}</span>
-                                            </span>
+                                        <td className="num">
+                                            {num(g.order_qty)}
+                                            <span className="cell-pct">{formatShare(unitShare)}</span>
                                         </td>
-                                        <td className="num bar-cell">
-                                            <span className="cell-track" aria-hidden="true" />
-                                            <span
-                                                className="cell-bar cell-bar--cost"
-                                                style={{ '--w': `${costShare * 100}%` } as React.CSSProperties}
-                                                title={`${money(g.cost)} = ${formatShare(costShare)} of the estimated cost`}
-                                            />
-                                            <span className="cell-value">
-                                                {money(g.cost)}
-                                                <span className="cell-pct">{formatShare(costShare)}</span>
-                                            </span>
+                                        <td className="num">
+                                            {money(g.cost)}
+                                            <span className="cell-pct">{formatShare(costShare)}</span>
                                         </td>
                                     </tr>
                                 )
@@ -361,8 +345,8 @@ export default function RestockPlan() {
                     <p className="restock-legend">
                         <span className="cat-dot cat-dot--chill" aria-hidden="true" /> short shelf life, ordered at the
                         median year (P50) · <span className="cat-dot cat-dot--ambient" aria-hidden="true" /> shelf-stable,
-                        ordered at P75. Bar length and the percentage next to each number are that category&rsquo;s share
-                        of the Units column and of the Cost column respectively.
+                        ordered at P75. The percentage next to each number is that category&rsquo;s share of the Units
+                        column and of the Cost column respectively.
                     </p>
 
                     <h3 className="restock-section-title">
