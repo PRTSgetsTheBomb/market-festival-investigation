@@ -394,20 +394,33 @@
   right: 10px;
   top: 50%;
   transform: translateY(-50%);
-  height: 16px;
+  height: 18px;
   width: var(--w);
   border-radius: 3px;
+  pointer-events: auto;
+  cursor: default;
+}
+
+.cell-track {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 18px;
+  border-radius: 3px;
+  background: #f3f5f8;
   pointer-events: none;
 }
 
 .cell-bar--units {
   background: #2563eb;
-  opacity: 0.15;
+  opacity: 0.22;
 }
 
 .cell-bar--cost {
   background: #d97706;
-  opacity: 0.17;
+  opacity: 0.25;
 }
 
 .restock-table--summary .cell-value {

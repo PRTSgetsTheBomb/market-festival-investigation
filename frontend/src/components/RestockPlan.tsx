@@ -323,19 +323,21 @@ export default function RestockPlan() {
                                         </td>
                                         <td className="num">{g.skus}</td>
                                         <td className="num bar-cell">
+                                            <span className="cell-track" aria-hidden="true" />
                                             <span
                                                 className="cell-bar cell-bar--units"
                                                 style={{ '--w': `${unitShare * 100}%` } as React.CSSProperties}
-                                                aria-hidden="true"
+                                                title={`${num(g.order_qty)} units = ${formatShare(unitShare)} of all recommended units`}
                                             />
                                             <span className="cell-value">{num(g.order_qty)}</span>
                                         </td>
                                         <td className="num share-cell">{formatShare(unitShare)}</td>
                                         <td className="num bar-cell">
+                                            <span className="cell-track" aria-hidden="true" />
                                             <span
                                                 className="cell-bar cell-bar--cost"
                                                 style={{ '--w': `${costShare * 100}%` } as React.CSSProperties}
-                                                aria-hidden="true"
+                                                title={`${money(g.cost)} = ${formatShare(costShare)} of the estimated cost`}
                                             />
                                             <span className="cell-value">{money(g.cost)}</span>
                                         </td>
