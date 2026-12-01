@@ -149,7 +149,9 @@ export default function RestockPlan() {
                 key={key}
                 className={active ? `${className} sort-th--active` : className}
                 onClick={() => toggleSort(key, kind)}
-                title={`Sort by ${label}`}
+                title={key === 'unit_price'
+                    ? 'Sort by unit cost (purchase price per unit, not retail)'
+                    : `Sort by ${label}`}
             >
                 {label}
                 <span className="sort-ind">{active ? (sort.dir === 'desc' ? '▼' : '▲') : '↕'}</span>
@@ -401,7 +403,7 @@ export default function RestockPlan() {
                                     {renderSortTh('order_qty', 'recommended', 'num')}
                                     {renderSortTh('pack_unit', 'pack size', 'num')}
                                     {renderSortTh('packs', 'cartons', 'num')}
-                                    {renderSortTh('unit_price', 'unit price', 'num')}
+                                    {renderSortTh('unit_price', 'unit cost', 'num')}
                                     {renderSortTh('cost', 'cost', 'num')}
                                     <th>flags</th>
                                     {backtest && renderSortTh('actual_qty', 'actual', 'num')}
@@ -454,7 +456,10 @@ export default function RestockPlan() {
                         Basis: net units sold inside the window from <code>c_daily_sku</code> (refunds netted out,
                         non-product lines excluded). Recommended = category quantile (Fresh/Bakery P50 · shelf-stable P75
                         · festive gift P90) × (1 + growth); sub-carton demand is ordered per unit. Current stock is not
-                        deducted because the <code>stock</code> table is unreliable.
+                        deducted because the <code>stock</code> table is unreliable.{' '}
+                        <b>Unit cost</b> is the purchase price per unit — the latest supplier quote, falling back to{' '}
+                        <code>product.LastOrderPrice</code>; it is not the retail price, so cost = unit cost × units
+                        ordered.
                     </p>
                 </>
             )}
