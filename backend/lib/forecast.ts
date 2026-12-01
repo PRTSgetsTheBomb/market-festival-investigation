@@ -282,6 +282,7 @@ function buildInsights(c: InsightContext): Insight[] {
         body:
             `Short-shelf-life lines (${enNum(p50Count)} SKUs in Fresh & Frozen / Bakery & Festive) use the median year, ` +
             `shelf-stable lines (${enNum(p75Count)} SKUs) use P75 to absorb spikes, and festive gift lines use P90. ` +
+            `Every line is then rounded up to whole cartons, so the recommended figure is a purchase quantity rather than a demand forecast. ` +
             (p50Row
                 ? `Example: ${p50Row.product_code}${p50Row.name ? ` ${p50Row.name.slice(0, 34)}` : ''} is ordered at ${enNum(p50Row.order_qty)} units, ` +
                   `below its best year of ${enNum(Math.max(...p50Row.hist.map((h) => h.qty)))} — that gap is the waste we deliberately avoid.`
@@ -520,8 +521,8 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
                 priceCheck = 'unverified'
             }
         }
-        // 需求不足一箱时按件下单，避免把小需求凑成整箱造成巨额虚增
-        const order = unit && c.predicted >= unit ? Math.ceil(c.predicted / unit) * unit : Math.ceil(c.predicted)
+        // 一律整箱：需求向上取整到整箱（没有箱规的仍按件）
+        const order = unit ? Math.ceil(c.predicted / unit) * unit : Math.ceil(c.predicted)
         if (order < 1) continue
 
         const cost = price == null || priceCheck === 'unverified' ? null : Math.round(order * price * 100) / 100
@@ -630,7 +631,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             supported: true,
             window: target,
             history_years: historyYears,
-            params: { growth, min_amount: minAmount, limit, sort: params.sort ?? 'order_qty', dir: params.dir ?? 'desc' },
+            params: { growth, min_amount: minAmount, limit, sort: params.sort ?? 'order_qty', dir: params.dir ?? 'desc', rounding: 'full_carton' },
             totals: {
                 skus: rows.length,
                 groups: groups.length,

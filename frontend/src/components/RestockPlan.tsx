@@ -433,6 +433,11 @@ export default function RestockPlan() {
                                             <td>
                                                 {r.confidence === 'low' && <span className="restock-badge restock-badge-low">low sample</span>}
                                                 {r.outlier && <span className="restock-badge restock-badge-outlier">outlier</span>}
+                                                {!r.pack_unit && (
+                                                    <span className="restock-badge restock-badge-price" title="No reliable pack size, so this line is ordered per unit instead of per carton">
+                                                        per unit
+                                                    </span>
+                                                )}
                                                 {r.price_check === 'unverified' && (
                                                     <span className="restock-badge restock-badge-price" title="Unit cost still exceeds the retail price after dividing by pack size; cost is left out of the total">
                                                         price?
@@ -468,8 +473,10 @@ export default function RestockPlan() {
                     <p className="restock-legend">
                         Basis: net units sold inside the window from <code>c_daily_sku</code> (refunds netted out,
                         non-product lines excluded). Recommended = category quantile (Fresh/Bakery P50 · shelf-stable P75
-                        · festive gift P90) × (1 + growth); sub-carton demand is ordered per unit. Current stock is not
-                        deducted because the <code>stock</code> table is unreliable.{' '}
+                        · festive gift P90) × (1 + growth), then rounded up to whole cartons — this is a purchase
+                        quantity, so a small demand can become one full carton. SKUs without a reliable pack size are
+                        ordered per unit. Current stock is not deducted because the <code>stock</code> table is
+                        unreliable.{' '}
                         <b>Unit cost</b> is the purchase price per unit — the latest supplier quote, falling back to{' '}
                         <code>product.LastOrderPrice</code>; it is not the retail price, so cost = unit cost × units
                         ordered. When that price exceeds the retail price the stored value is likely a carton price, so it
