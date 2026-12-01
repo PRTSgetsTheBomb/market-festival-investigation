@@ -96,3 +96,7 @@ bash backend/scripts/smoke.sh http://localhost:3001
 ## 数据快照
 
 API 服务的库为 `prod_20261023`，覆盖 2023-12-01 → 2026-10-22。
+
+## 特别鸣谢
+
+DeepSeek V4.1 Flash
