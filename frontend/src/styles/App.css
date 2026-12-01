@@ -79,8 +79,68 @@
   font-size: 12px;
 }
 
-.tabs {
-  display: flex;
+/* 悬浮提示：用 ::after 承载文案，纯 CSS 实现，悬停/键盘聚焦时显示 */
+.tip {
+  position: relative;
+  display: inline-block;
+  cursor: help;
+  border-bottom: 1px dotted #c2c2c2;
+}
+
+.tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  width: max-content;
+  max-width: 260px;
+  min-width: 140px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #23252b;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.55;
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(4px);
+  transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s;
+  pointer-events: none;
+  z-index: 30;
+}
+
+.tip::before {
+  content: '';
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 14px;
+  border: 6px solid transparent;
+  border-top-color: #23252b;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease, visibility 0.12s;
+  pointer-events: none;
+  z-index: 30;
+}
+
+.tip:hover::after,
+.tip:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.tip:hover::before,
+.tip:focus-visible::before {
+  opacity: 1;
+  visibility: visible;
+}
+
+.tabs {  display: flex;
   gap: 8px;
   margin-top: 20px;
   border-bottom: 1px solid #e5e5e5;

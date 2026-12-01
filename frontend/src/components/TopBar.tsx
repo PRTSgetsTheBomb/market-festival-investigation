@@ -21,8 +21,10 @@ export default function TopBar({
     return (
         <div className="div">
             <label className="label">
-                Holiday
-                <select value={holiday} onChange={(e) => onHoliday(e.target.value)} className="select">
+                <span className="tip" data-tip="Choose the holiday you want to look at." tabIndex={0}>
+                    Holiday
+                </span>
+                <select value={holiday} onChange={(e) => onHoliday(e.target.value)} className="select" aria-label="Holiday">
                     {HOLIDAYS.map((h) => (
                         <option key={h} value={h}>{h}</option>
                     ))}
@@ -30,8 +32,10 @@ export default function TopBar({
             </label>
 
             <label className="label">
-                Category
-                <select value={bizGroup} onChange={(e) => onBizGroup(e.target.value)} className="select">
+                <span className="tip" data-tip="Filter by business group, or keep Store total for the whole store." tabIndex={0}>
+                    Category
+                </span>
+                <select value={bizGroup} onChange={(e) => onBizGroup(e.target.value)} className="select" aria-label="Category">
                     <option value="">Store total</option>
                     {BIZ_GROUPS.map((g) => (
                         <option key={g} value={g}>{g}</option>
@@ -40,8 +44,10 @@ export default function TopBar({
             </label>
 
             <label className="label">
-                Year
-                <select value={yr} onChange={(e) => onYear(Number(e.target.value))} className="select">
+                <span className="tip" data-tip="The year to inspect. Some holidays do not have a complete window yet." tabIndex={0}>
+                    Year
+                </span>
+                <select value={yr} onChange={(e) => onYear(Number(e.target.value))} className="select" aria-label="Year">
                     {YEARS.map((y) => (
                         <option key={y} value={y}>{y}</option>
                     ))}

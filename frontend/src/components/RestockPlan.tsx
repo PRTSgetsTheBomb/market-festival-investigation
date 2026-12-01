@@ -110,24 +110,31 @@ export default function RestockPlan() {
         <section className="restock">
             <div className="restock-params">
                 <label className="restock-field">
-                    Holiday
-                    <select value={params.holiday} onChange={(e) => setParams({ ...params, holiday: e.target.value })}>
+                    <span className="tip" data-tip="Choose the holiday you are ordering stock for." tabIndex={0}>
+                        Holiday
+                    </span>
+                    <select aria-label="Holiday" value={params.holiday} onChange={(e) => setParams({ ...params, holiday: e.target.value })}>
                         {HOLIDAYS.map((h) => (
                             <option key={h} value={h}>{h}</option>
                         ))}
                     </select>
                 </label>
                 <label className="restock-field">
-                    Target year
-                    <select value={params.targetYr} onChange={(e) => setParams({ ...params, targetYr: Number(e.target.value) })}>
+                    <span className="tip" data-tip="The year you are ordering for. The forecast uses the complete years before it." tabIndex={0}>
+                        Target year
+                    </span>
+                    <select aria-label="Target year" value={params.targetYr} onChange={(e) => setParams({ ...params, targetYr: Number(e.target.value) })}>
                         {TARGET_YEARS.map((y) => (
                             <option key={y} value={y}>{y}</option>
                         ))}
                     </select>
                 </label>
                 <label className="restock-field">
-                    Growth %
+                    <span className="tip" data-tip="Extra demand you expect on top of history. 0% plans flat; a positive value stocks up more." tabIndex={0}>
+                        Growth %
+                    </span>
                     <input
+                        aria-label="Growth %"
                         type="number"
                         step={5}
                         min={-50}
@@ -137,8 +144,12 @@ export default function RestockPlan() {
                     />
                 </label>
                 <label className="restock-field">
-                    Min amount $
-                    <input                        type="number"
+                    <span className="tip" data-tip="Hide SKUs whose order value is below this amount so the list stays actionable." tabIndex={0}>
+                        Min amount $
+                    </span>
+                    <input
+                        aria-label="Min amount"
+                        type="number"
                         step={50}
                         min={0}
                         value={params.minAmount}
@@ -146,8 +157,10 @@ export default function RestockPlan() {
                     />
                 </label>
                 <label className="restock-field">
-                    Rows
-                    <select value={params.limit} onChange={(e) => setParams({ ...params, limit: Number(e.target.value) })}>
+                    <span className="tip" data-tip="How many SKU rows to show. Totals and the CSV still cover every SKU." tabIndex={0}>
+                        Rows
+                    </span>
+                    <select aria-label="Rows" value={params.limit} onChange={(e) => setParams({ ...params, limit: Number(e.target.value) })}>
                         {LIMITS.map((l) => (
                             <option key={l} value={l}>{l}</option>
                         ))}
