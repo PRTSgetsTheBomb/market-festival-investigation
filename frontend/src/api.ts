@@ -58,6 +58,7 @@ export interface ForecastRow {
     packs: number | null
     unit_price: number | null
     cost: number | null
+    price_check: 'ok' | 'fixed' | 'unverified'
     confidence: 'high' | 'low'
     outlier: boolean
     actual_qty: number | null
@@ -103,6 +104,7 @@ export interface ForecastMeta {
         packs: number
         cost: number
         cost_known_skus: number
+        cost_unverified_skus: number
         without_pack: number
     }
     groups?: ForecastGroup[]

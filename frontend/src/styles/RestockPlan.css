@@ -289,6 +289,11 @@
   color: #a33;
 }
 
+.restock-badge-price {
+  background: #fff4e0;
+  color: #9a5b00;
+}
+
 .restock-backtest {
   margin-top: 16px;
   padding: 14px 16px;

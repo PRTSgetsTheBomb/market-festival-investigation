@@ -280,7 +280,10 @@ export default function RestockPlan() {
                         <div className="restock-card restock-card--cost">
                             <div className="restock-card-label">Estimated cost</div>
                             <div className="restock-card-value">{money(totals.cost)}</div>
-                            <div className="restock-card-sub">{totals.cost_known_skus} SKUs with a quote</div>
+                            <div className="restock-card-sub">
+                                {totals.cost_known_skus} SKUs with a quote
+                                {totals.cost_unverified_skus > 0 && ` · ${totals.cost_unverified_skus} priced above retail, excluded`}
+                            </div>
                         </div>
                         <div className={`restock-card restock-card--growth ${growthTone}`}>
                             <div className="restock-card-label">Growth assumption</div>
@@ -430,6 +433,16 @@ export default function RestockPlan() {
                                             <td>
                                                 {r.confidence === 'low' && <span className="restock-badge restock-badge-low">low sample</span>}
                                                 {r.outlier && <span className="restock-badge restock-badge-outlier">outlier</span>}
+                                                {r.price_check === 'unverified' && (
+                                                    <span className="restock-badge restock-badge-price" title="Unit cost still exceeds the retail price after dividing by pack size; cost is left out of the total">
+                                                        price?
+                                                    </span>
+                                                )}
+                                                {r.price_check === 'fixed' && (
+                                                    <span className="restock-badge restock-badge-price" title="Unit cost was divided by the pack size because the stored price looked like a carton price">
+                                                        price adj.
+                                                    </span>
+                                                )}
                                             </td>
                                             {backtest && (
                                                 <td className="num">{num(r.actual_qty)}</td>
@@ -459,7 +472,9 @@ export default function RestockPlan() {
                         deducted because the <code>stock</code> table is unreliable.{' '}
                         <b>Unit cost</b> is the purchase price per unit — the latest supplier quote, falling back to{' '}
                         <code>product.LastOrderPrice</code>; it is not the retail price, so cost = unit cost × units
-                        ordered.
+                        ordered. When that price exceeds the retail price the stored value is likely a carton price, so it
+                        is divided by the pack size (<i>price adj.</i>); if it is still above retail the row is marked{' '}
+                        <i>price?</i> and left out of the cost total.
                     </p>
                 </>
             )}

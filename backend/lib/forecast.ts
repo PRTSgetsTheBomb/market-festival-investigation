@@ -34,6 +34,7 @@ export interface ForecastRow {
     packs: number | null
     unit_price: number | null
     cost: number | null
+    price_check: 'ok' | 'fixed' | 'unverified'
     confidence: 'high' | 'low'
     outlier: boolean
     actual_qty: number | null
@@ -67,6 +68,7 @@ interface ProductInfo {
     category: string | null
     biz_group: string
     last_order_price: number | null
+    retail_price: number | null
 }
 
 /**
@@ -103,12 +105,13 @@ async function loadProductMap(): Promise<ProductMap> {
     const cached = store[CACHE_KEY]
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.map
 
-    const rows = await q<{ code: string; name: string | null; cat: string | null; grp: string | null; lop: number | null }>(
+    const rows = await q<{ code: string; name: string | null; cat: string | null; grp: string | null; lop: number | null; sp1: number | null }>(
         `SELECT p.ProductCode AS code,
                 COALESCE(NULLIF(p.ChineseName, ''), NULLIF(p.KoreanName, ''), p.Description) AS name,
                 p.CategoryName AS cat,
                 m.biz_group AS grp,
-                p.LastOrderPrice AS lop
+                p.LastOrderPrice AS lop,
+                p.SalesPrice1 AS sp1
            FROM product p
            LEFT JOIN c_category_map m ON m.category_name = p.CategoryName`,
     )
@@ -121,6 +124,7 @@ async function loadProductMap(): Promise<ProductMap> {
             category: r.cat,
             biz_group: r.grp ?? 'Unmapped',
             last_order_price: r.lop == null ? null : Number(r.lop),
+            retail_price: r.sp1 == null ? null : Number(r.sp1),
         })
     }
     store[CACHE_KEY] = { at: Date.now(), map }
@@ -207,6 +211,7 @@ interface InsightContext {
     lastYear: number
     groups: GroupRow[]
     rows: ForecastRow[]
+    costUnverified: number
     totals: { skus: number; order_qty: number; cost: number; cost_known_skus: number; without_pack: number }
     belowMin: number
     backtest: Backtest | null
@@ -305,6 +310,9 @@ function buildInsights(c: InsightContext): Insight[] {
             `${enNum(quotes)} of ${enNum(totals.skus)} SKUs have a supplier quote` +
             (totals.without_pack > 0 ? `, and ${enNum(totals.without_pack)} have no reliable pack size so they are ordered per unit` : '') +
             `. ` +
+            (c.costUnverified > 0
+                ? `${enNum(c.costUnverified)} SKUs still price above retail after dividing by pack size; they stay in the list but are excluded from the cost total, so confirm their invoice price. `
+                : '') +
             (historyYears.length < 3
                 ? `Only ${historyYears.length} usable cycles exist for ${c.targetYr} — every row is flagged "low sample", so treat the quantity as a planning range.`
                 : `Confirm pack sizes and prices with suppliers before the order closes.`),
@@ -450,7 +458,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             notSoldLastYear++
             continue
         }
-        const info = products.get(code) ?? { name: null, category: null, biz_group: 'Unmapped', last_order_price: null }
+        const info = products.get(code) ?? { name: null, category: null, biz_group: 'Unmapped', last_order_price: null, retail_price: null }
         const hist: HistYear[] = []
         const values: number[] = []
         for (const yr of historyYears) {
@@ -494,22 +502,37 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     let belowMin = 0
     let withoutPack = 0
     let costKnown = 0
+    let costUnverified = 0
     const rows: ForecastRow[] = []
     for (const c of candidates) {
         const pack = packs.get(c.code)
         const unit = pack?.unit ?? null
-        const price = resolveUnitPrice(pack?.price ?? null, unit, c.info.last_order_price)
+        let price = resolveUnitPrice(pack?.price ?? null, unit, c.info.last_order_price)
+        let priceCheck: ForecastRow['price_check'] = 'ok'
+
+        // 进货价高于零售价说明这个数字大概率是整箱价，先按箱规折算；折算后仍不合理就标记为不可信
+        const retail = c.info.retail_price
+        if (price != null && retail != null && retail > 0 && price > retail) {
+            if (unit && price / unit <= retail) {
+                price = Math.round((price / unit) * 10000) / 10000
+                priceCheck = 'fixed'
+            } else {
+                priceCheck = 'unverified'
+            }
+        }
         // 需求不足一箱时按件下单，避免把小需求凑成整箱造成巨额虚增
         const order = unit && c.predicted >= unit ? Math.ceil(c.predicted / unit) * unit : Math.ceil(c.predicted)
         if (order < 1) continue
 
-        const cost = price == null ? null : Math.round(order * price * 100) / 100
-        const amount = cost ?? order
+        const cost = price == null || priceCheck === 'unverified' ? null : Math.round(order * price * 100) / 100
+        // 价格不可信时仍用该价格估算金额，保证"最小金额"过滤是美元口径
+        const amount = cost ?? (price != null ? order * price : order)
         if (amount < minAmount) {
             belowMin++
             continue
         }
         if (cost != null) costKnown++
+        if (priceCheck === 'unverified') costUnverified++
         if (!unit) withoutPack++
 
         rows.push({
@@ -523,8 +546,10 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             predicted_qty: Math.round(c.predicted * 100) / 100,
             order_qty: Math.round(order * 100) / 100,
             pack_unit: unit,
-            packs: unit ? Math.round((order / unit) * 100) / 100 : null,            unit_price: price,
+            packs: unit ? Math.round((order / unit) * 100) / 100 : null,
+            unit_price: price,
             cost,
+            price_check: priceCheck,
             confidence: c.hist.length >= 3 ? 'high' : 'low',
             outlier: c.outlier,
             actual_qty: c.actual == null ? null : Math.round(c.actual * 100) / 100,
@@ -533,19 +558,20 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
 
     rows.sort((a, b) => compareRows(a, b, params.sort ?? 'order_qty', params.dir ?? 'desc'))
 
-    // 品类汇总（基于全量，不受 limit 影响）
+    // 品类汇总（基于全量，不受 limit 影响）；价格不可信的行不计入金额
+    const countCost = (r: ForecastRow) => (r.price_check === 'unverified' ? 0 : r.cost ?? 0)
     const groupMap = new Map<string, GroupRow>()
     let totalQty = 0
     let totalCost = 0
     let totalPacks = 0
     for (const r of rows) {
         totalQty += r.order_qty
-        totalCost += r.cost ?? 0
+        totalCost += countCost(r)
         totalPacks += r.packs ?? 0
         const g = groupMap.get(r.biz_group) ?? { biz_group: r.biz_group, skus: 0, order_qty: 0, cost: 0 }
         g.skus++
         g.order_qty += r.order_qty
-        g.cost += r.cost ?? 0
+        g.cost += countCost(r)
         groupMap.set(r.biz_group, g)
     }
     const groups = [...groupMap.values()]
@@ -584,6 +610,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
         lastYear,
         groups,
         rows,
+        costUnverified,
         totals: {
             skus: rows.length,
             order_qty: Math.round(totalQty * 100) / 100,
@@ -611,6 +638,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
                 packs: Math.round(totalPacks * 100) / 100,
                 cost: Math.round(totalCost * 100) / 100,
                 cost_known_skus: costKnown,
+                cost_unverified_skus: costUnverified,
                 without_pack: withoutPack,
             },
             groups,
