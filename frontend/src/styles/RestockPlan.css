@@ -365,3 +365,63 @@
   color: #888;
   line-height: 1.7;
 }
+
+/* Summary by category：品类左侧色点表示备货分位口径，Units/Cost 用数据条表示占比 */
+.cat-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 7px;
+  vertical-align: middle;
+}
+
+.cat-dot--chill {
+  background: #16a34a;
+}
+
+.cat-dot--ambient {
+  background: #2563eb;
+}
+
+.restock-table--summary .bar-cell {
+  position: relative;
+  min-width: 130px;
+}
+
+.cell-bar {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 16px;
+  width: var(--w);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.cell-bar--units {
+  background: #2563eb;
+  opacity: 0.15;
+}
+
+.cell-bar--cost {
+  background: #d97706;
+  opacity: 0.17;
+}
+
+.restock-table--summary .cell-value {
+  position: relative;
+}
+
+.restock-table--summary .share-cell {
+  color: #8a8a8a;
+  font-size: 12px;
+}
+
+.restock-table--summary tfoot .summary-total td {
+  border-top: 2px solid #ddd;
+  font-weight: 600;
+  color: #333;
+  padding-top: 9px;
+}

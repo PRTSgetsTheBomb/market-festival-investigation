@@ -16,6 +16,14 @@ const num = (v: number | null | undefined, digits = 0) =>
 const money = (v: number | null | undefined) =>
     v == null ? '—' : `$${v.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
 
+/** 短保品类（P50 备货）与耐储品类（P75）用不同颜色区分，与说明文字的口径一致。 */
+const isChilled = (bizGroup: string) =>
+    bizGroup === 'Fresh & Frozen' || bizGroup === 'Bakery & Festive'
+
+/** 小占比不要显示成 0%，否则看起来像没有备货。 */
+const formatShare = (share: number) =>
+    share > 0 && share < 0.005 ? '<1%' : `${Math.round(share * 100)}%`
+
 interface Params {
     holiday: string
     targetYr: number
@@ -289,26 +297,67 @@ export default function RestockPlan() {
                         </section>
                     )}
 
-                    <h3 className="restock-section-title">Summary by category</h3>                    <table className="restock-table">
+                    <h3 className="restock-section-title">Summary by category</h3>
+                    <table className="restock-table restock-table--summary">
                         <thead>
                             <tr>
                                 <th>Category</th>
                                 <th className="num">SKUs</th>
                                 <th className="num">Units</th>
+                                <th className="num">Share</th>
                                 <th className="num">Cost</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {groups.map((g) => (
-                                <tr key={g.biz_group}>
-                                    <td>{g.biz_group}</td>
-                                    <td className="num">{g.skus}</td>
-                                    <td className="num">{num(g.order_qty)}</td>
-                                    <td className="num">{money(g.cost)}</td>
-                                </tr>
-                            ))}
+                            {groups.map((g) => {
+                                const unitShare = totals.order_qty > 0 ? g.order_qty / totals.order_qty : 0
+                                const costShare = totals.cost > 0 ? g.cost / totals.cost : 0
+                                return (
+                                    <tr key={g.biz_group}>
+                                        <td>
+                                            <span
+                                                className={`cat-dot ${isChilled(g.biz_group) ? 'cat-dot--chill' : 'cat-dot--ambient'}`}
+                                                aria-hidden="true"
+                                            />
+                                            {g.biz_group}
+                                        </td>
+                                        <td className="num">{g.skus}</td>
+                                        <td className="num bar-cell">
+                                            <span
+                                                className="cell-bar cell-bar--units"
+                                                style={{ '--w': `${unitShare * 100}%` } as React.CSSProperties}
+                                                aria-hidden="true"
+                                            />
+                                            <span className="cell-value">{num(g.order_qty)}</span>
+                                        </td>
+                                        <td className="num share-cell">{formatShare(unitShare)}</td>
+                                        <td className="num bar-cell">
+                                            <span
+                                                className="cell-bar cell-bar--cost"
+                                                style={{ '--w': `${costShare * 100}%` } as React.CSSProperties}
+                                                aria-hidden="true"
+                                            />
+                                            <span className="cell-value">{money(g.cost)}</span>
+                                        </td>
+                                    </tr>
+                                )
+                            })}
                         </tbody>
+                        <tfoot>
+                            <tr className="summary-total">
+                                <td>Total</td>
+                                <td className="num">{totals.skus}</td>
+                                <td className="num">{num(totals.order_qty)}</td>
+                                <td className="num share-cell">100%</td>
+                                <td className="num">{money(totals.cost)}</td>
+                            </tr>
+                        </tfoot>
                     </table>
+                    <p className="restock-legend">
+                        <span className="cat-dot cat-dot--chill" aria-hidden="true" /> short shelf life, ordered at the
+                        median year (P50) · <span className="cat-dot cat-dot--ambient" aria-hidden="true" /> shelf-stable,
+                        ordered at P75. Bar length = share of the column total.
+                    </p>
 
                     <h3 className="restock-section-title">
                         SKU restock detail
