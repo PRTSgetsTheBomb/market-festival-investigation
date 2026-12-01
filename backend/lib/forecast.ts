@@ -1,0 +1,428 @@
+import { q } from './db'
+import { buildWindow, UNSUPPORTED } from './holidays'
+
+/** 用户确认的分析范围：2023.12 – 2026.10（节点数据的实际覆盖）。 */
+export const HISTORY_START = '2023-12-01'
+export const HISTORY_END = '2026-10-22'
+
+export interface ForecastParams {
+    holiday: string
+    targetYr: number
+    growth: number
+    minAmount: number
+    limit: number
+}
+
+export interface HistYear {
+    yr: number
+    qty: number
+}
+
+export interface ForecastRow {
+    product_code: string
+    name: string | null
+    biz_group: string
+    category: string | null
+    hist: HistYear[]
+    quantile: number
+    base_qty: number
+    predicted_qty: number
+    order_qty: number
+    pack_unit: number | null
+    packs: number | null
+    unit_price: number | null
+    cost: number | null
+    confidence: 'high' | 'low'
+    outlier: boolean
+    actual_qty: number | null
+}
+
+export interface GroupRow {
+    biz_group: string
+    skus: number
+    order_qty: number
+    cost: number
+}
+
+export interface Backtest {
+    compared_skus: number
+    order_total_qty: number
+    actual_total_qty: number
+    shortage_skus: number
+    overstock_skus: number
+    shortage_rate: number
+    overstock_rate: number
+    qty_ratio: number
+}
+
+export interface ForecastResult {
+    data: ForecastRow[]
+    meta: Record<string, unknown>
+}
+
+interface ProductInfo {
+    name: string | null
+    category: string | null
+    biz_group: string
+    last_order_price: number | null
+}
+
+/**
+ * 品类决定取值分位：短保怕压货取中位数，耐储存取 P75，节庆礼盒取 P90。
+ */
+function quantileFor(group: string, name: string | null): number {
+    if (group === 'Fresh & Frozen' || group === 'Bakery & Festive') return 0.5
+    const n = (name ?? '').toUpperCase()
+    if (/MOONCAKE|GIFT|HAMPER|선물|礼盒/.test(n)) return 0.9
+    return 0.75
+}
+
+/** 线性插值分位（样本很少时也稳定）。 */
+function quantile(sorted: number[], p: number): number {
+    if (sorted.length === 0) return 0
+    if (sorted.length === 1) return sorted[0]
+    const pos = (sorted.length - 1) * p
+    const lo = Math.floor(pos)
+    const hi = Math.ceil(pos)
+    if (lo === hi) return sorted[lo]
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo)
+}
+
+function median(values: number[]): number {
+    return quantile([...values].sort((a, b) => a - b), 0.5)
+}
+
+type ProductMap = Map<string, ProductInfo>
+const CACHE_KEY = Symbol.for('market.productMap')
+const CACHE_TTL_MS = 10 * 60 * 1000
+
+async function loadProductMap(): Promise<ProductMap> {
+    const store = globalThis as unknown as { [CACHE_KEY]?: { at: number; map: ProductMap } }
+    const cached = store[CACHE_KEY]
+    if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.map
+
+    const rows = await q<{ code: string; name: string | null; cat: string | null; grp: string | null; lop: number | null }>(
+        `SELECT p.ProductCode AS code,
+                COALESCE(NULLIF(p.ChineseName, ''), NULLIF(p.KoreanName, ''), p.Description) AS name,
+                p.CategoryName AS cat,
+                m.biz_group AS grp,
+                p.LastOrderPrice AS lop
+           FROM product p
+           LEFT JOIN c_category_map m ON m.category_name = p.CategoryName`,
+    )
+    const map: ProductMap = new Map()
+    for (const r of rows) {
+        map.set(r.code, {
+            name: r.name,
+            category: r.cat,
+            biz_group: r.grp ?? 'Unmapped',
+            last_order_price: r.lop == null ? null : Number(r.lop),
+        })
+    }
+    store[CACHE_KEY] = { at: Date.now(), map }
+    return map
+}
+
+async function windowQty(start: string, end: string): Promise<Map<string, number>> {
+    const rows = await q<{ code: string; qty: number }>(
+        `SELECT s.product_code AS code, ROUND(SUM(s.qty), 2) AS qty
+           FROM c_daily_sku s
+          WHERE s.d BETWEEN ? AND ?
+          GROUP BY s.product_code
+         HAVING SUM(s.qty) > 0`,
+        [start, end],
+    )
+    return new Map(rows.map((r) => [r.code, Number(r.qty)]))
+}
+
+async function latestPacks(codes: string[]): Promise<Map<string, { unit: number | null; price: number | null }>> {
+    const out = new Map<string, { unit: number | null; price: number | null }>()
+    if (codes.length === 0) return out
+    const CHUNK = 800
+    for (let i = 0; i < codes.length; i += CHUNK) {
+        const part = codes.slice(i, i + CHUNK)
+        const rows = await q<{ code: string; unit: string | null; price: number | null }>(
+            `SELECT code, unit, price FROM (
+                SELECT ProductCode AS code, unit, Price AS price,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY ProductCode
+                           ORDER BY COALESCE(LastDeliveryInvoiceDate, '2000-01-01') DESC, CreateDate DESC
+                       ) AS rn
+                  FROM supplier_quotation
+                 WHERE ProductCode IN (?)
+             ) t WHERE rn = 1`,
+            [part],
+        )
+        for (const r of rows) {
+            // unit 字段常见为箱规，但也存在 4000/9600 这类脏值；超出合理箱规范围视为无箱规
+            const raw = Number(String(r.unit ?? '').trim())
+            const unit = Number.isInteger(raw) && raw >= 2 && raw <= 240 ? raw : null
+            out.set(r.code, { unit, price: r.price == null ? null : Number(r.price) })
+        }
+    }
+    return out
+}
+
+/**
+ * supplier_quotation.Price 有两种口径：单件价（≈ product.LastOrderPrice）与整箱价（≈ 单件价×箱规）。
+ * 用 LastOrderPrice 做参照判断，判断不出来就返回 null，避免把金额算错。
+ */
+function resolveUnitPrice(
+    quotePrice: number | null,
+    packUnit: number | null,
+    lastOrderPrice: number | null,
+): number | null {
+    if (quotePrice != null && lastOrderPrice != null && lastOrderPrice > 0) {
+        if (Math.abs(quotePrice / lastOrderPrice - 1) <= 0.2) return quotePrice
+        if (packUnit && Math.abs(quotePrice / (lastOrderPrice * packUnit) - 1) <= 0.2) {
+            return quotePrice / packUnit
+        }
+        return lastOrderPrice
+    }
+    if (quotePrice != null && lastOrderPrice == null) return quotePrice
+    return lastOrderPrice && lastOrderPrice > 0 ? lastOrderPrice : null
+}
+
+export async function forecast(params: ForecastParams): Promise<ForecastResult> {
+    const { holiday, targetYr, growth, minAmount, limit } = params
+    if (UNSUPPORTED.has(holiday)) {
+        return {
+            data: [],
+            meta: { holiday, target_yr: targetYr, supported: false, reason: `${holiday} has no fixed date rule, so the ${targetYr} window must be entered manually` },
+        }
+    }
+
+    const [event] = await q<{ lead_days: number; trail_days: number; tier: number }>(
+        `SELECT lead_days, trail_days, tier FROM c_event WHERE holiday = ? ORDER BY yr DESC LIMIT 1`,
+        [holiday],
+    )
+    const leadDays = Number(event?.lead_days ?? 14)
+    const trailDays = Number(event?.trail_days ?? 14)
+
+    const target = buildWindow(holiday, targetYr, leadDays, trailDays)
+    if (!target) {
+        return { data: [], meta: { holiday, target_yr: targetYr, supported: false, reason: 'no date rule' } }
+    }
+
+    // 历史年：窗口必须完整落在 [HISTORY_START, HISTORY_END] 内
+    const historyYears: number[] = []
+    for (let yr = targetYr - 3; yr < targetYr; yr++) {
+        const w = buildWindow(holiday, yr, leadDays, trailDays)
+        if (!w) continue
+        if (w.d_window_start >= HISTORY_START && w.d_window_end <= HISTORY_END) historyYears.push(yr)
+    }
+    if (historyYears.length === 0) {
+        return {
+            data: [],
+            meta: { holiday, target_yr: targetYr, supported: false, reason: 'no complete history window in 2023.12–2026.10', window: target },
+        }
+    }
+
+    // 逐年窗口销量
+    const byYear = new Map<number, Map<string, number>>()
+    for (const yr of historyYears) {
+        const w = buildWindow(holiday, yr, leadDays, trailDays)!
+        byYear.set(yr, await windowQty(w.d_window_start, w.d_window_end))
+    }
+
+    // 回测：目标年若已有完整数据，直接取实际值对照
+    const targetInRange = target.d_window_start >= HISTORY_START && target.d_window_end <= HISTORY_END
+    const actual = targetInRange ? await windowQty(target.d_window_start, target.d_window_end) : null
+
+    // 显著性：近 N 年里至少 min(2, N) 年的 lift ratio ≥ 1.2
+    const liftRows = await q<{ code: string; n_yrs: number; good: number }>(
+        `SELECT product_code AS code, COUNT(*) AS n_yrs,
+                SUM(CASE WHEN ratio >= 1.2 THEN 1 ELSE 0 END) AS good
+           FROM c_sku_lift
+          WHERE holiday = ? AND yr IN (?)
+          GROUP BY product_code`,
+        [holiday, historyYears],
+    )
+    const significant = new Set<string>()
+    for (const r of liftRows) {
+        const n = Number(r.n_yrs)
+        if (Number(r.good) >= Math.min(2, n)) significant.add(r.code)
+    }
+
+    // 汇总所有历史年出现过的 SKU
+    const allCodes = new Set<string>()
+    for (const m of byYear.values()) for (const code of m.keys()) allCodes.add(code)
+
+    const products = await loadProductMap()
+
+    interface Cand {
+        code: string
+        info: ProductInfo
+        values: number[]
+        hist: HistYear[]
+        q: number
+        base: number
+        predicted: number
+        quantile: number
+        outlier: boolean
+        actual: number | null
+    }
+
+    const candidates: Cand[] = []
+    let notSignificant = 0
+    let notSoldLastYear = 0
+    const lastYear = historyYears[historyYears.length - 1]
+    for (const code of allCodes) {
+        if (code === '291874') continue // manual-price 占位商品
+        if (!significant.has(code)) {
+            notSignificant++
+            continue
+        }
+        const lastQty = byYear.get(lastYear)!.get(code) ?? 0
+        if (lastQty <= 0) {
+            // 最近一个完整年度已无销售，视为停售，不给备货建议
+            notSoldLastYear++
+            continue
+        }
+        const info = products.get(code) ?? { name: null, category: null, biz_group: 'Unmapped', last_order_price: null }
+        const hist: HistYear[] = []
+        const values: number[] = []
+        for (const yr of historyYears) {
+            const v = byYear.get(yr)!.get(code) ?? 0
+            hist.push({ yr, qty: v })
+            values.push(v)
+        }
+        const nonZero = values.filter((v) => v > 0)
+        if (nonZero.length === 0) continue
+
+        const qp = quantileFor(info.biz_group, info.name)
+        const sorted = [...values].sort((a, b) => a - b)
+        const base = quantile(sorted, qp)
+        const predicted = base * (1 + growth)
+
+        let outlier = false
+        if (values.length >= 3) {
+            const max = Math.max(...values)
+            const others = [...values]
+            others.splice(values.indexOf(max), 1)
+            outlier = median(others) > 0 && max > 3 * median(others)
+        }
+
+        candidates.push({
+            code,
+            info,
+            values,
+            hist,
+            q: qp,
+            base,
+            predicted,
+            quantile: qp,
+            outlier,
+            actual: actual ? (actual.get(code) ?? 0) : null,
+        })
+    }
+
+    // 箱规 + 报价
+    const packs = await latestPacks(candidates.map((c) => c.code))
+
+    let belowMin = 0
+    let withoutPack = 0
+    let costKnown = 0
+    const rows: ForecastRow[] = []
+    for (const c of candidates) {
+        const pack = packs.get(c.code)
+        const unit = pack?.unit ?? null
+        const price = resolveUnitPrice(pack?.price ?? null, unit, c.info.last_order_price)
+        // 需求不足一箱时按件下单，避免把小需求凑成整箱造成巨额虚增
+        const order = unit && c.predicted >= unit ? Math.ceil(c.predicted / unit) * unit : Math.ceil(c.predicted)
+        if (order < 1) continue
+
+        const cost = price == null ? null : Math.round(order * price * 100) / 100
+        const amount = cost ?? order
+        if (amount < minAmount) {
+            belowMin++
+            continue
+        }
+        if (cost != null) costKnown++
+        if (!unit) withoutPack++
+
+        rows.push({
+            product_code: c.code,
+            name: c.info.name,
+            biz_group: c.info.biz_group,
+            category: c.info.category,
+            hist: c.hist,
+            quantile: c.quantile,
+            base_qty: Math.round(c.base * 100) / 100,
+            predicted_qty: Math.round(c.predicted * 100) / 100,
+            order_qty: Math.round(order * 100) / 100,
+            pack_unit: unit,
+            packs: unit ? Math.round((order / unit) * 100) / 100 : null,            unit_price: price,
+            cost,
+            confidence: c.hist.length >= 3 ? 'high' : 'low',
+            outlier: c.outlier,
+            actual_qty: c.actual == null ? null : Math.round(c.actual * 100) / 100,
+        })
+    }
+
+    rows.sort((a, b) => b.order_qty - a.order_qty)
+
+    // 品类汇总（基于全量，不受 limit 影响）
+    const groupMap = new Map<string, GroupRow>()
+    let totalQty = 0
+    let totalCost = 0
+    let totalPacks = 0
+    for (const r of rows) {
+        totalQty += r.order_qty
+        totalCost += r.cost ?? 0
+        totalPacks += r.packs ?? 0
+        const g = groupMap.get(r.biz_group) ?? { biz_group: r.biz_group, skus: 0, order_qty: 0, cost: 0 }
+        g.skus++
+        g.order_qty += r.order_qty
+        g.cost += r.cost ?? 0
+        groupMap.set(r.biz_group, g)
+    }
+    const groups = [...groupMap.values()]
+        .map((g) => ({ ...g, order_qty: Math.round(g.order_qty * 100) / 100, cost: Math.round(g.cost * 100) / 100 }))
+        .sort((a, b) => b.order_qty - a.order_qty)
+
+    let backtest: Backtest | null = null
+    if (actual) {
+        const compared = rows.filter((r) => r.actual_qty != null)
+        if (compared.length > 0) {
+            const shortage = compared.filter((r) => (r.actual_qty ?? 0) > r.order_qty).length
+            const overstock = compared.filter((r) => r.order_qty > (r.actual_qty ?? 0) * 1.3).length
+            const orderSum = compared.reduce((s, r) => s + r.order_qty, 0)
+            const actualSum = compared.reduce((s, r) => s + (r.actual_qty ?? 0), 0)
+            backtest = {
+                compared_skus: compared.length,
+                order_total_qty: Math.round(orderSum * 100) / 100,
+                actual_total_qty: Math.round(actualSum * 100) / 100,
+                shortage_skus: shortage,
+                overstock_skus: overstock,
+                shortage_rate: Math.round((shortage / compared.length) * 1000) / 10,
+                overstock_rate: Math.round((overstock / compared.length) * 1000) / 10,
+                qty_ratio: actualSum > 0 ? Math.round((orderSum / actualSum) * 1000) / 1000 : 0,
+            }
+        }
+    }
+
+    return {
+        data: rows.slice(0, limit),
+        meta: {
+            holiday,
+            target_yr: targetYr,
+            supported: true,
+            window: target,
+            history_years: historyYears,
+            params: { growth, min_amount: minAmount, limit },
+            totals: {
+                skus: rows.length,
+                groups: groups.length,
+                order_qty: Math.round(totalQty * 100) / 100,
+                packs: Math.round(totalPacks * 100) / 100,
+                cost: Math.round(totalCost * 100) / 100,
+                cost_known_skus: costKnown,
+                without_pack: withoutPack,
+            },
+            groups,
+            backtest,
+            excluded: { not_significant: notSignificant, not_sold_last_year: notSoldLastYear, below_min_amount: belowMin },
+        },
+    }
+}

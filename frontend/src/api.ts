@@ -39,6 +39,77 @@ export interface ApiResult<T> {
     meta: Record<string, unknown>
 }
 
+export interface HistYear {
+    yr: number
+    qty: number
+}
+
+export interface ForecastRow {
+    product_code: string
+    name: string | null
+    biz_group: string
+    category: string | null
+    hist: HistYear[]
+    quantile: number
+    base_qty: number
+    predicted_qty: number
+    order_qty: number
+    pack_unit: number | null
+    packs: number | null
+    unit_price: number | null
+    cost: number | null
+    confidence: 'high' | 'low'
+    outlier: boolean
+    actual_qty: number | null
+}
+
+export interface ForecastGroup {
+    biz_group: string
+    skus: number
+    order_qty: number
+    cost: number
+}
+
+export interface ForecastBacktest {
+    compared_skus: number
+    order_total_qty: number
+    actual_total_qty: number
+    shortage_skus: number
+    overstock_skus: number
+    shortage_rate: number
+    overstock_rate: number
+    qty_ratio: number
+}
+
+export interface ForecastMeta {
+    holiday: string
+    target_yr: number
+    supported: boolean
+    reason?: string
+    window?: {
+        d_start: string
+        d_end: string
+        d_window_start: string
+        d_window_end: string
+        lead_days: number
+        trail_days: number
+    }
+    history_years?: number[]
+    params?: { growth: number; min_amount: number; limit: number }
+    totals?: {
+        skus: number
+        groups: number
+        order_qty: number
+        packs: number
+        cost: number
+        cost_known_skus: number
+        without_pack: number
+    }
+    groups?: ForecastGroup[]
+    backtest?: ForecastBacktest | null
+    excluded?: { not_significant: number; not_sold_last_year: number; below_min_amount: number }
+}
+
 export const HOLIDAYS = [
     'Easter',
     'Zhongqiu',
@@ -100,4 +171,13 @@ export const api = {
 
     topProducts: (holiday: string, yr: number, limit = 20) =>
         get<TopProductRow>('/top-products', { holiday, yr, limit }),
+
+    forecast: (holiday: string, targetYr: number, growth: number, minAmount: number, limit = 100) =>
+        get<ForecastRow>('/forecast', {
+            holiday,
+            target_yr: targetYr,
+            growth,
+            min_amount: minAmount,
+            limit,
+        }),
 }

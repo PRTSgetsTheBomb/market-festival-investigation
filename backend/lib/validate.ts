@@ -79,3 +79,34 @@ export function readLimit(v: string | null, def = 20, max = 100): number {
     }
     return n
 }
+
+// 备货目标年份：允许超出历史年份，以便预测下一年
+const TARGET_YEARS = [2024, 2025, 2026, 2027, 2028] as const
+export function readTargetYear(v: string | null, def = 2027): number {
+    if(!v) return def
+    const n = Number(v)
+    if(!Number.isInteger(n) || !(TARGET_YEARS as readonly number[]).includes(n)) {
+        throw new HttpError(400, `unknown target year: ${v}`)
+    }
+    return n
+}
+
+// 增长假设：-50% ~ +100%，默认持平（0）
+export function readGrowth(v: string | null): number {
+    if(!v) return 0
+    const n = Number(v)
+    if(!Number.isFinite(n) || n < -0.5 || n > 1) {
+        throw new HttpError(400, `growth must be between -0.5 and 1`)
+    }
+    return n
+}
+
+// 最小金额阈值：低于该值的 SKU 不进清单
+export function readMinAmount(v: string | null, def = 100): number {
+    if(!v) return def
+    const n = Number(v)
+    if(!Number.isFinite(n) || n < 0 || n > 1_000_000) {
+        throw new HttpError(400, `min_amount must be 0..1000000`)
+    }
+    return n
+}

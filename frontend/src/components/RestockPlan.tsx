@@ -1,0 +1,321 @@
+import { useEffect, useState } from 'react'
+import {
+    api,
+    HOLIDAYS,
+    type ForecastMeta,
+    type ForecastRow,
+} from '../api'
+import '../styles/RestockPlan.css'
+
+const TARGET_YEARS = [2027, 2026, 2025] as const
+const LIMITS = [50, 100, 200, 500] as const
+
+const num = (v: number | null | undefined, digits = 0) =>
+    v == null ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 })
+
+const money = (v: number | null | undefined) =>
+    v == null ? '—' : `$${v.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+
+interface Params {
+    holiday: string
+    targetYr: number
+    growthPct: number
+    minAmount: number
+    limit: number
+}
+
+interface State {
+    rows: ForecastRow[]
+    meta: ForecastMeta | null
+    loading: boolean
+    error: string | null
+}
+
+function toCsv(rows: ForecastRow[], meta: ForecastMeta): string {
+    const years = meta.history_years ?? []
+    const header = [
+        'product_code', 'name', 'biz_group', 'category',
+        ...years.map((y) => `qty_${y}`),
+        'quantile', 'predicted_qty', 'order_qty', 'pack_unit', 'packs',
+        'unit_price', 'cost', 'confidence', 'outlier', 'actual_qty',
+    ]
+    const esc = (v: unknown) => {
+        const s = v == null ? '' : String(v)
+        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+    }
+    const lines = [header.join(',')]
+    for (const r of rows) {
+        const histMap = new Map(r.hist.map((h) => [h.yr, h.qty]))
+        lines.push([
+            r.product_code, r.name ?? '', r.biz_group, r.category ?? '',
+            ...years.map((y) => histMap.get(y) ?? 0),
+            r.quantile, r.predicted_qty, r.order_qty, r.pack_unit ?? '', r.packs ?? '',
+            r.unit_price ?? '', r.cost ?? '', r.confidence, r.outlier ? 'outlier' : '', r.actual_qty ?? '',
+        ].map(esc).join(','))
+    }
+    return lines.join('\n')
+}
+
+export default function RestockPlan() {
+    const [params, setParams] = useState<Params>({
+        holiday: 'Easter',
+        targetYr: 2027,
+        growthPct: 0,
+        minAmount: 100,
+        limit: 100,
+    })
+    const [state, setState] = useState<State>({ rows: [], meta: null, loading: true, error: null })
+
+    useEffect(() => {
+        let cancelled = false
+        setState((prev) => ({ ...prev, loading: true, error: null }))
+        api
+            .forecast(params.holiday, params.targetYr, params.growthPct / 100, params.minAmount, params.limit)
+            .then((res) => {
+                if (cancelled) return
+                setState({ rows: res.data, meta: res.meta as unknown as ForecastMeta, loading: false, error: null })
+            })
+            .catch((e: unknown) => {
+                if (cancelled) return
+                setState({ rows: [], meta: null, loading: false, error: e instanceof Error ? e.message : 'Unknown error' })
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [params])
+
+    const meta = state.meta
+    const totals = meta?.totals
+    const window = meta?.window
+    const backtest = meta?.backtest
+    const groups = meta?.groups ?? []
+    const years = meta?.history_years ?? []
+
+    const download = () => {
+        if (!meta || state.rows.length === 0) return
+        const blob = new Blob([toCsv(state.rows, meta)], { type: 'text/csv;charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `restock-${meta.holiday.replace(/\s+/g, '-')}-${meta.target_yr}.csv`
+        a.click()
+        URL.revokeObjectURL(url)
+    }
+
+    return (
+        <section className="restock">
+            <div className="restock-params">
+                <label className="restock-field">
+                    Holiday
+                    <select value={params.holiday} onChange={(e) => setParams({ ...params, holiday: e.target.value })}>
+                        {HOLIDAYS.map((h) => (
+                            <option key={h} value={h}>{h}</option>
+                        ))}
+                    </select>
+                </label>
+                <label className="restock-field">
+                    Target year
+                    <select value={params.targetYr} onChange={(e) => setParams({ ...params, targetYr: Number(e.target.value) })}>
+                        {TARGET_YEARS.map((y) => (
+                            <option key={y} value={y}>{y}</option>
+                        ))}
+                    </select>
+                </label>
+                <label className="restock-field">
+                    Growth %
+                    <input
+                        type="number"
+                        step={5}
+                        min={-50}
+                        max={100}
+                        value={params.growthPct}
+                        onChange={(e) => setParams({ ...params, growthPct: Number(e.target.value) })}
+                    />
+                </label>
+                <label className="restock-field">
+                    Min amount $
+                    <input                        type="number"
+                        step={50}
+                        min={0}
+                        value={params.minAmount}
+                        onChange={(e) => setParams({ ...params, minAmount: Number(e.target.value) })}
+                    />
+                </label>
+                <label className="restock-field">
+                    Rows
+                    <select value={params.limit} onChange={(e) => setParams({ ...params, limit: Number(e.target.value) })}>
+                        {LIMITS.map((l) => (
+                            <option key={l} value={l}>{l}</option>
+                        ))}
+                    </select>
+                </label>
+            </div>
+
+            {window && (
+                <p className="restock-window">
+                    Window <b>{window.d_window_start}</b> → <b>{window.d_window_end}</b>
+                    {' '}({window.lead_days} days lead + holiday + {window.trail_days} days trail)
+                    {' · '}history <b>{years.join(', ')}</b>
+                </p>
+            )}
+
+            {state.error && <div className="error-message">{state.error}</div>}
+            {state.loading && <div className="loading">loading...</div>}
+
+            {!state.loading && meta && !meta.supported && (
+                <p className="restock-warn">{meta.reason ?? 'This holiday cannot be forecast automatically.'}</p>
+            )}
+
+            {!state.loading && totals && (
+                <>
+                    <div className="restock-cards">
+                        <div className="restock-card">
+                            <div className="restock-card-label">Recommended units</div>
+                            <div className="restock-card-value">{num(totals.order_qty)}</div>
+                            <div className="restock-card-sub">{totals.skus} SKUs · {totals.groups} categories</div>
+                        </div>
+                        <div className="restock-card">
+                            <div className="restock-card-label">Recommended cartons</div>
+                            <div className="restock-card-value">{num(totals.packs, 0)}</div>
+                            <div className="restock-card-sub">{totals.without_pack} SKUs without pack size</div>
+                        </div>
+                        <div className="restock-card">
+                            <div className="restock-card-label">Estimated cost</div>
+                            <div className="restock-card-value">{money(totals.cost)}</div>
+                            <div className="restock-card-sub">{totals.cost_known_skus} SKUs with a quote</div>
+                        </div>
+                        <div className="restock-card">
+                            <div className="restock-card-label">Growth assumption</div>
+                            <div className="restock-card-value">{(meta.params?.growth ?? 0) * 100}%</div>
+                            <div className="restock-card-sub">gross demand, stock not deducted</div>
+                        </div>
+                    </div>
+
+                    {backtest && (
+                        <div className="restock-backtest">
+                            <div className="restock-backtest-title">
+                                Backtest: forecast {meta.target_yr} from {years.join(' / ')}, compared with the actual window
+                            </div>
+                            <div className="restock-backtest-grid">
+                                <div className="restock-backtest-item">
+                                    <div className="restock-card-label">Shortage rate</div>
+                                    <div className="restock-backtest-value">{backtest.shortage_rate}%</div>
+                                    <div className="restock-card-sub">{backtest.shortage_skus} / {backtest.compared_skus} SKUs sold more than recommended</div>
+                                </div>
+                                <div className="restock-backtest-item">
+                                    <div className="restock-card-label">Overstock rate</div>
+                                    <div className="restock-backtest-value">{backtest.overstock_rate}%</div>
+                                    <div className="restock-card-sub">{backtest.overstock_skus} SKUs recommended &gt; actual ×1.3</div>
+                                </div>
+                                <div className="restock-backtest-item">
+                                    <div className="restock-card-label">Recommended ÷ actual</div>
+                                    <div className="restock-backtest-value">{backtest.qty_ratio}</div>
+                                    <div className="restock-card-sub">{num(backtest.order_total_qty)} vs {num(backtest.actual_total_qty)} units</div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    <h3 className="restock-section-title">Summary by category</h3>
+                    <table className="restock-table">
+                        <thead>
+                            <tr>
+                                <th>Category</th>
+                                <th className="num">SKUs</th>
+                                <th className="num">Units</th>
+                                <th className="num">Cost</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {groups.map((g) => (
+                                <tr key={g.biz_group}>
+                                    <td>{g.biz_group}</td>
+                                    <td className="num">{g.skus}</td>
+                                    <td className="num">{num(g.order_qty)}</td>
+                                    <td className="num">{money(g.cost)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+
+                    <h3 className="restock-section-title">
+                        SKU restock detail
+                        <span className="restock-range"> · showing {state.rows.length} of {totals.skus}</span>
+                    </h3>
+                    {state.rows.length === 0 ? (
+                        <p className="restock-empty">No SKU matches these filters — try lowering the minimum amount.</p>
+                    ) : (
+                        <table className="restock-table">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>code</th>
+                                    <th>product</th>
+                                    <th>category</th>
+                                    {years.map((y) => (
+                                        <th key={y} className="num">{y}</th>
+                                    ))}
+                                    <th className="num">quantile</th>
+                                    <th className="num">recommended</th>
+                                    <th className="num">pack size</th>
+                                    <th className="num">cartons</th>
+                                    <th className="num">unit price</th>
+                                    <th className="num">cost</th>
+                                    <th>flags</th>
+                                    {backtest && <th className="num">actual</th>}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {state.rows.map((r, i) => {
+                                    const histMap = new Map(r.hist.map((h) => [h.yr, h.qty]))
+                                    return (
+                                        <tr key={r.product_code}>
+                                            <td>{i + 1}</td>
+                                            <td>{r.product_code}</td>
+                                            <td>{r.name ?? '—'}</td>
+                                            <td>{r.biz_group}</td>
+                                            {years.map((y) => (
+                                                <td key={y} className="num">{num(histMap.get(y) ?? 0)}</td>
+                                            ))}
+                                            <td className="num">P{r.quantile * 100}</td>
+                                            <td className="num"><b>{num(r.order_qty)}</b></td>
+                                            <td className="num">{r.pack_unit ?? '—'}</td>
+                                            <td className="num">{num(r.packs, 2)}</td>
+                                            <td className="num">{r.unit_price == null ? '—' : `$${r.unit_price.toFixed(2)}`}</td>
+                                            <td className="num">{money(r.cost)}</td>
+                                            <td>
+                                                {r.confidence === 'low' && <span className="restock-badge restock-badge-low">low sample</span>}
+                                                {r.outlier && <span className="restock-badge restock-badge-outlier">outlier</span>}
+                                            </td>
+                                            {backtest && (
+                                                <td className="num">{num(r.actual_qty)}</td>
+                                            )}
+                                        </tr>
+                                    )
+                                })}
+                            </tbody>
+                        </table>
+                    )}
+
+                    <div className="restock-actions">
+                        <button className="restock-button" onClick={download} disabled={state.rows.length === 0}>
+                            Export CSV
+                        </button>
+                        <span className="restock-range">
+                            excluded: {num(meta.excluded?.not_significant)} not holiday-sensitive ·{' '}
+                            {num(meta.excluded?.not_sold_last_year)} not sold last year ·{' '}
+                            {num(meta.excluded?.below_min_amount)} below threshold
+                        </span>
+                    </div>
+
+                    <p className="restock-legend">
+                        Basis: net units sold inside the window from <code>c_daily_sku</code> (refunds netted out,
+                        non-product lines excluded). Recommended = category quantile (Fresh/Bakery P50 · shelf-stable P75
+                        · festive gift P90) × (1 + growth); sub-carton demand is ordered per unit. Current stock is not
+                        deducted because the <code>stock</code> table is unreliable.
+                    </p>
+                </>
+            )}
+        </section>
+    )
+}

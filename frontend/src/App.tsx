@@ -14,6 +14,7 @@ import YearSelect from './components/YearSelect'
 import TrendChart from './components/TrendChart'
 import ComparisonChart from './components/ComparisonChart'
 import ProductTable from './components/ProductTable'
+import RestockPlan from './components/RestockPlan'
 import './styles/App.css'
 
 // 数据快照截止 2026-10-22，这两个节日在 2026 年的窗口在截止日之后
@@ -80,6 +81,7 @@ export default function App() {
   const [holiday, setHoliday] = useState('Easter')
   const [bizGroup, setBizGroup] = useState('') // Store total
   const [yr, setYr] = useState(2024)
+  const [tab, setTab] = useState<'analysis' | 'restock'>('analysis')
 
   const yoy = useApiData<YoyRow>(
     () => api.yoy(holiday, bizGroup || undefined),
@@ -117,78 +119,99 @@ export default function App() {
         snapshot: 2022-12-01 - 2026-10-22 · index 1.00 = a normal day of that weekday
       </p>
 
-      <TopBar
-        holiday={holiday}
-        bizGroup={bizGroup}
-        yr={yr}
-        onHoliday={setHoliday}
-        onBizGroup={setBizGroup}
-        onYear={setYr}
-      />
+      <div className='tabs'>
+        <button
+          className={tab === 'analysis' ? 'tab tab-active' : 'tab'}
+          onClick={() => setTab('analysis')}
+        >
+          Analysis
+        </button>
+        <button
+          className={tab === 'restock' ? 'tab tab-active' : 'tab'}
+          onClick={() => setTab('restock')}
+        >
+          Restock plan
+        </button>
+      </div>
 
-      <HolidayNote holiday={holiday} />
+      {tab === 'restock' ? (
+        <RestockPlan />
+      ) : (
+        <>
+          <TopBar
+            holiday={holiday}
+            bizGroup={bizGroup}
+            yr={yr}
+            onHoliday={setHoliday}
+            onBizGroup={setBizGroup}
+            onYear={setYr}
+          />
 
-      {error && (
-        <div className='error-message'>
-          {error}
-        </div>
+          <HolidayNote holiday={holiday} />
+
+          {error && (
+            <div className='error-message'>
+              {error}
+            </div>
+          )}
+          {loading && <div className='loading'>loading...</div>}
+
+          <section className='section'>
+            <div className='section-header'>
+              <h2>Year over year - {holiday}</h2>
+              <div className='section-controls'>
+                <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
+                <CategorySelect bizGroup={bizGroup} onBizGroup={setBizGroup} />
+              </div>
+            </div>
+            <p className='section-hint'>one line per year, aligned on the holiday</p>
+            <TrendChart rows={yoy.data} offsets={offsets} duringOffsets={duringOffsets} />
+          </section>
+
+          <section className='section'>
+            <div className='section-header'>
+              <h2>Daily Series - {holiday} {yr}</h2>
+              <div className='section-controls'>
+                <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
+                <CategorySelect bizGroup={bizGroup} onBizGroup={setBizGroup} />
+                <YearSelect yr={yr} onYear={setYr} />
+              </div>
+            </div>
+            <p className='section-hint'>
+              every day of the {yr} window · {bizGroup || 'store total'}
+            </p>
+            {windowRows.length === 0
+              ? <p className='empty-hint'>No daily data for {yr} — see the note above.</p>
+              : <TrendChart rows={windowRows} mode="window" offsets={offsets} duringOffsets={duringOffsets} />}
+          </section>
+
+          <section className='section'>
+            <div className='section-header'>
+              <h2>Category index - {holiday} {yr}</h2>
+              <div className='section-controls'>
+                <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
+                <YearSelect yr={yr} onYear={setYr} />
+              </div>
+            </div>
+            <p className='section-hint'>
+              holiday sales ÷ normal day of the same weekday, per category
+            </p>
+            <ComparisonChart rows={comparison.data} />
+          </section>
+
+          <section className='section'>
+            <div className='section-header'>
+              <h2>Top products - {holiday} {yr}</h2>
+              <div className='section-controls'>
+                <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
+                <YearSelect yr={yr} onYear={setYr} />
+              </div>
+            </div>
+            <p className='section-hint'>ranked by extra sales against the normal weekdays</p>
+            <ProductTable rows={products.data} />
+          </section>
+        </>
       )}
-      {loading && <div className='loading'>loading...</div>}
-
-      <section className='section'>
-        <div className='section-header'>
-          <h2>Year over year - {holiday}</h2>
-          <div className='section-controls'>
-            <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
-            <CategorySelect bizGroup={bizGroup} onBizGroup={setBizGroup} />
-          </div>
-        </div>
-        <p className='section-hint'>one line per year, aligned on the holiday</p>
-        <TrendChart rows={yoy.data} offsets={offsets} duringOffsets={duringOffsets} />
-      </section>
-
-      <section className='section'>
-        <div className='section-header'>
-          <h2>Daily Series - {holiday} {yr}</h2>
-          <div className='section-controls'>
-            <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
-            <CategorySelect bizGroup={bizGroup} onBizGroup={setBizGroup} />
-            <YearSelect yr={yr} onYear={setYr} />
-          </div>
-        </div>
-        <p className='section-hint'>
-          every day of the {yr} window · {bizGroup || 'store total'}
-        </p>
-        {windowRows.length === 0
-          ? <p className='empty-hint'>No daily data for {yr} — see the note above.</p>
-          : <TrendChart rows={windowRows} mode="window" offsets={offsets} duringOffsets={duringOffsets} />}
-      </section>
-
-      <section className='section'>
-        <div className='section-header'>
-          <h2>Category index - {holiday} {yr}</h2>
-          <div className='section-controls'>
-            <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
-            <YearSelect yr={yr} onYear={setYr} />
-          </div>
-        </div>
-        <p className='section-hint'>
-          holiday sales ÷ normal day of the same weekday, per category
-        </p>
-        <ComparisonChart rows={comparison.data} />
-      </section>
-
-      <section className='section'>
-        <div className='section-header'>
-          <h2>Top products - {holiday} {yr}</h2>
-          <div className='section-controls'>
-            <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
-            <YearSelect yr={yr} onYear={setYr} />
-          </div>
-        </div>
-        <p className='section-hint'>ranked by extra sales against the normal weekdays</p>
-        <ProductTable rows={products.data} />
-      </section>
     </main>
   )
 }

@@ -78,3 +78,34 @@
   color: #888;
   font-size: 12px;
 }
+
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin-top: 20px;
+  border-bottom: 1px solid #e5e5e5;
+}
+
+.tab {
+  padding: 8px 16px;
+  font-size: 14px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  background: none;
+  color: #666;
+  cursor: pointer;
+  border-radius: 6px 6px 0 0;
+}
+
+.tab:hover {
+  color: #222;
+}
+
+.tab-active {
+  background: #fff;
+  border-color: #e5e5e5;
+  color: #222;
+  font-weight: 600;
+  margin-bottom: -1px;
+}
+

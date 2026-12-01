@@ -1,0 +1,204 @@
+.restock {
+  margin-top: 24px;
+}
+
+.restock-params {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  padding: 16px;
+  background: #fafafa;
+  border: 1px solid #eee;
+  border-radius: 8px;
+}
+
+.restock-field {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  color: #555;
+}
+
+.restock-field select,
+.restock-field input {
+  margin-top: 4px;
+  padding: 6px 8px;
+  font-size: 13px;
+  min-width: 110px;
+}
+
+.restock-window {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: #666;
+}
+
+.restock-window b {
+  color: #333;
+}
+
+.restock-warn {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-left: 3px solid #f08c00;
+  background: #fff8e6;
+  color: #7a5200;
+  font-size: 13px;
+}
+
+.restock-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.restock-card {
+  border: 1px solid #e5e5e5;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #fff;
+}
+
+.restock-card-label {
+  font-size: 12px;
+  color: #888;
+}
+
+.restock-card-value {
+  font-size: 20px;
+  font-weight: 600;
+  margin-top: 4px;
+  color: #222;
+}
+
+.restock-card-sub {
+  font-size: 11px;
+  color: #999;
+  margin-top: 2px;
+}
+
+.restock-section-title {
+  margin: 28px 0 8px;
+  font-size: 15px;
+}
+
+.restock-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.restock-table th {
+  padding: 8px 10px;
+  font-weight: 600;
+  text-align: left;
+  border-bottom: 2px solid #ddd;
+  background: #fafafa;
+  white-space: nowrap;
+}
+
+.restock-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.restock-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.restock-table tbody tr:hover {
+  background: #fcfcfc;
+}
+
+.restock-range {
+  color: #999;
+  font-size: 12px;
+}
+
+.restock-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  background: #eef3ff;
+  color: #3355aa;
+}
+
+.restock-badge-low {
+  background: #fff1e6;
+  color: #a04b00;
+}
+
+.restock-badge-outlier {
+  background: #fdeaea;
+  color: #a33;
+}
+
+.restock-backtest {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid #dbe7ff;
+  background: #f6f9ff;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #333;
+}
+
+.restock-backtest-title {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.restock-backtest-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.restock-backtest-item {
+  background: #fff;
+  border-radius: 6px;
+  padding: 8px 10px;
+  border: 1px solid #e6eefc;
+}
+
+.restock-backtest-value {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.restock-actions {
+  margin-top: 12px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.restock-button {
+  padding: 7px 14px;
+  font-size: 13px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.restock-button:hover {
+  background: #f5f5f5;
+}
+
+.restock-empty {
+  color: #888;
+  font-size: 13px;
+  margin: 16px 0;
+}
+
+.restock-legend {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #888;
+  line-height: 1.7;
+}
