@@ -235,6 +235,32 @@
   font-variant-numeric: tabular-nums;
 }
 
+.sort-th {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.sort-th:hover {
+  background: #f0f2f5;
+  color: #111;
+}
+
+.sort-th--active {
+  color: #1d4ed8;
+}
+
+.sort-ind {
+  display: inline-block;
+  margin-left: 5px;
+  font-size: 10px;
+  color: #b8bec8;
+}
+
+.sort-th--active .sort-ind {
+  color: #1d4ed8;
+}
+
 .restock-table tbody tr:hover {
   background: #fcfcfc;
 }

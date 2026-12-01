@@ -110,3 +110,22 @@ export function readMinAmount(v: string | null, def = 100): number {
     }
     return n
 }
+
+// 备货明细的排序字段白名单；hist_YYYY 表示某个历史年度的窗口销量
+const SORTS = [
+    'code', 'name', 'biz_group', 'quantile', 'order_qty', 'pack_unit',
+    'packs', 'unit_price', 'cost', 'actual_qty',
+] as const
+export function readSort(v: string | null, def = 'order_qty'): string {
+    if(!v) return def
+    if((SORTS as readonly string[]).includes(v)) return v
+    const m = /^hist_(\d{4})$/.exec(v)
+    if(m) return v
+    throw new HttpError(400, `unknown sort: ${v}`)
+}
+
+export function readDir(v: string | null, def: 'asc' | 'desc' = 'desc'): 'asc' | 'desc' {
+    if(!v) return def
+    if(v !== 'asc' && v !== 'desc') throw new HttpError(400, `unknown direction: ${v}`)
+    return v
+}

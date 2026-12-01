@@ -179,12 +179,22 @@ export const api = {
     topProducts: (holiday: string, yr: number, limit = 20) =>
         get<TopProductRow>('/top-products', { holiday, yr, limit }),
 
-    forecast: (holiday: string, targetYr: number, growth: number, minAmount: number, limit = 100) =>
+    forecast: (
+        holiday: string,
+        targetYr: number,
+        growth: number,
+        minAmount: number,
+        limit = 100,
+        sort = 'order_qty',
+        dir: 'asc' | 'desc' = 'desc',
+    ) =>
         get<ForecastRow>('/forecast', {
             holiday,
             target_yr: targetYr,
             growth,
             min_amount: minAmount,
             limit,
+            sort,
+            dir,
         }),
 }

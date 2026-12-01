@@ -11,6 +11,8 @@ export interface ForecastParams {
     growth: number
     minAmount: number
     limit: number
+    sort?: string
+    dir?: 'asc' | 'desc'
 }
 
 export interface HistYear {
@@ -112,8 +114,10 @@ async function loadProductMap(): Promise<ProductMap> {
     )
     const map: ProductMap = new Map()
     for (const r of rows) {
+        // 部分 Description 带首尾空格，会把排序顶到最前面
+        const name = r.name == null ? null : r.name.replace(/\s+/g, ' ').trim() || null
         map.set(r.code, {
-            name: r.name,
+            name,
             category: r.cat,
             biz_group: r.grp ?? 'Unmapped',
             last_order_price: r.lop == null ? null : Number(r.lop),
@@ -309,8 +313,49 @@ function buildInsights(c: InsightContext): Insight[] {
     return out
 }
 
+/** 排序取值：hist_YYYY 取该年窗口销量，其余取字段本身。 */
+function sortValue(row: ForecastRow, key: string): number | string | null {
+    const m = /^hist_(\d{4})$/.exec(key)
+    if (m) {
+        const yr = Number(m[1])
+        const hit = row.hist.find((h) => h.yr === yr)
+        return hit ? hit.qty : 0
+    }
+    switch (key) {
+        case 'code': return row.product_code
+        case 'name': return (row.name ?? '').trim()
+        case 'biz_group': return row.biz_group
+        case 'quantile': return row.quantile
+        case 'order_qty': return row.order_qty
+        case 'pack_unit': return row.pack_unit
+        case 'packs': return row.packs
+        case 'unit_price': return row.unit_price
+        case 'cost': return row.cost
+        case 'actual_qty': return row.actual_qty
+        default: return row.order_qty
+    }
+}
+
+function compareRows(a: ForecastRow, b: ForecastRow, key: string, dir: 'asc' | 'desc'): number {
+    const va = sortValue(a, key)
+    const vb = sortValue(b, key)
+    const factor = dir === 'asc' ? 1 : -1
+
+    // 空值永远排在最后，避免没有报价的行占据榜首
+    if (va == null && vb == null) return a.order_qty - b.order_qty
+    if (va == null) return 1
+    if (vb == null) return -1
+
+    if (typeof va === 'string' || typeof vb === 'string') {
+        return String(va).localeCompare(String(vb), 'en', { numeric: true }) * factor
+    }
+    if (va === vb) return 0
+    return (va < vb ? -1 : 1) * factor
+}
+
 export async function forecast(params: ForecastParams): Promise<ForecastResult> {
     const { holiday, targetYr, growth, minAmount, limit } = params
+
     if (UNSUPPORTED.has(holiday)) {
         return {
             data: [],
@@ -486,7 +531,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
         })
     }
 
-    rows.sort((a, b) => b.order_qty - a.order_qty)
+    rows.sort((a, b) => compareRows(a, b, params.sort ?? 'order_qty', params.dir ?? 'desc'))
 
     // 品类汇总（基于全量，不受 limit 影响）
     const groupMap = new Map<string, GroupRow>()
@@ -558,7 +603,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             supported: true,
             window: target,
             history_years: historyYears,
-            params: { growth, min_amount: minAmount, limit },
+            params: { growth, min_amount: minAmount, limit, sort: params.sort ?? 'order_qty', dir: params.dir ?? 'desc' },
             totals: {
                 skus: rows.length,
                 groups: groups.length,

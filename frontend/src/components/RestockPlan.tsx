@@ -77,6 +77,7 @@ export default function RestockPlan() {
     const [draft, setDraft] = useState<Params>(DEFAULT_PARAMS)
     const [applied, setApplied] = useState<Params>(DEFAULT_PARAMS)
     const [nonce, setNonce] = useState(0)
+    const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'order_qty', dir: 'desc' })
     const [state, setState] = useState<State>({ rows: [], meta: null, loading: true, error: null })
 
     const dirty =
@@ -95,7 +96,15 @@ export default function RestockPlan() {
         let cancelled = false
         setState((prev) => ({ ...prev, loading: true, error: null }))
         api
-            .forecast(applied.holiday, applied.targetYr, applied.growthPct / 100, applied.minAmount, applied.limit)
+            .forecast(
+                applied.holiday,
+                applied.targetYr,
+                applied.growthPct / 100,
+                applied.minAmount,
+                applied.limit,
+                sort.key,
+                sort.dir,
+            )
             .then((res) => {
                 if (cancelled) return
                 setState({ rows: res.data, meta: res.meta as unknown as ForecastMeta, loading: false, error: null })
@@ -107,7 +116,7 @@ export default function RestockPlan() {
         return () => {
             cancelled = true
         }
-    }, [applied, nonce])
+    }, [applied, nonce, sort])
 
     const setParams = (next: Params) => setDraft(next)
     const params = draft
@@ -123,8 +132,32 @@ export default function RestockPlan() {
     // 增长是"假设值"：正增长用绿色（备货加码）、负增长用红色（收紧）、持平用中性灰
     const growthTone = growth > 0 ? 'restock-card--up' : growth < 0 ? 'restock-card--down' : 'restock-card--flat'
 
-    const download = () => {
-        if (!meta || state.rows.length === 0) return
+    // 点击表头排序：同一列再点切换升降序；数值列默认降序，文本列默认升序
+    const toggleSort = (key: string, kind: 'text' | 'num') => {
+        setSort((prev) =>
+            prev.key === key
+                ? { key, dir: prev.dir === 'desc' ? 'asc' : 'desc' }
+                : { key, dir: kind === 'num' ? 'desc' : 'asc' },
+        )
+    }
+
+    const renderSortTh = (key: string, label: string, kind: 'text' | 'num') => {
+        const active = sort.key === key
+        const className = kind === 'num' ? 'num sort-th' : 'sort-th'
+        return (
+            <th
+                key={key}
+                className={active ? `${className} sort-th--active` : className}
+                onClick={() => toggleSort(key, kind)}
+                title={`Sort by ${label}`}
+            >
+                {label}
+                <span className="sort-ind">{active ? (sort.dir === 'desc' ? '▼' : '▲') : '↕'}</span>
+            </th>
+        )
+    }
+
+    const download = () => {        if (!meta || state.rows.length === 0) return
         const blob = new Blob([toCsv(state.rows, meta)], { type: 'text/csv;charset=utf-8' })
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
@@ -356,24 +389,22 @@ export default function RestockPlan() {
                     {state.rows.length === 0 ? (
                         <p className="restock-empty">No SKU matches these filters — try lowering the minimum amount.</p>
                     ) : (
-                        <table className="restock-table">
+                        <table className="restock-table restock-table--sku">
                             <thead>
                                 <tr>
                                     <th>#</th>
-                                    <th>code</th>
-                                    <th>product</th>
-                                    <th>category</th>
-                                    {years.map((y) => (
-                                        <th key={y} className="num">{y}</th>
-                                    ))}
-                                    <th className="num">quantile</th>
-                                    <th className="num">recommended</th>
-                                    <th className="num">pack size</th>
-                                    <th className="num">cartons</th>
-                                    <th className="num">unit price</th>
-                                    <th className="num">cost</th>
+                                    {renderSortTh('code', 'code', 'text')}
+                                    {renderSortTh('name', 'product', 'text')}
+                                    {renderSortTh('biz_group', 'category', 'text')}
+                                    {years.map((y) => renderSortTh(`hist_${y}`, String(y), 'num'))}
+                                    {renderSortTh('quantile', 'quantile', 'num')}
+                                    {renderSortTh('order_qty', 'recommended', 'num')}
+                                    {renderSortTh('pack_unit', 'pack size', 'num')}
+                                    {renderSortTh('packs', 'cartons', 'num')}
+                                    {renderSortTh('unit_price', 'unit price', 'num')}
+                                    {renderSortTh('cost', 'cost', 'num')}
                                     <th>flags</th>
-                                    {backtest && <th className="num">actual</th>}
+                                    {backtest && renderSortTh('actual_qty', 'actual', 'num')}
                                 </tr>
                             </thead>
                             <tbody>
