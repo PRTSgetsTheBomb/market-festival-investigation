@@ -56,21 +56,38 @@ function toCsv(rows: ForecastRow[], meta: ForecastMeta): string {
     return lines.join('\n')
 }
 
+const DEFAULT_PARAMS: Params = {
+    holiday: 'Easter',
+    targetYr: 2027,
+    growthPct: 0,
+    minAmount: 100,
+    limit: 100,
+}
+
 export default function RestockPlan() {
-    const [params, setParams] = useState<Params>({
-        holiday: 'Easter',
-        targetYr: 2027,
-        growthPct: 0,
-        minAmount: 100,
-        limit: 100,
-    })
+    // draft 是界面上正在编辑的值；applied 是真正发起请求的值，点 Inspect 才同步
+    const [draft, setDraft] = useState<Params>(DEFAULT_PARAMS)
+    const [applied, setApplied] = useState<Params>(DEFAULT_PARAMS)
+    const [nonce, setNonce] = useState(0)
     const [state, setState] = useState<State>({ rows: [], meta: null, loading: true, error: null })
+
+    const dirty =
+        draft.holiday !== applied.holiday ||
+        draft.targetYr !== applied.targetYr ||
+        draft.growthPct !== applied.growthPct ||
+        draft.minAmount !== applied.minAmount ||
+        draft.limit !== applied.limit
+
+    const inspect = () => {
+        setApplied({ ...draft })
+        setNonce((n) => n + 1)
+    }
 
     useEffect(() => {
         let cancelled = false
         setState((prev) => ({ ...prev, loading: true, error: null }))
         api
-            .forecast(params.holiday, params.targetYr, params.growthPct / 100, params.minAmount, params.limit)
+            .forecast(applied.holiday, applied.targetYr, applied.growthPct / 100, applied.minAmount, applied.limit)
             .then((res) => {
                 if (cancelled) return
                 setState({ rows: res.data, meta: res.meta as unknown as ForecastMeta, loading: false, error: null })
@@ -82,7 +99,10 @@ export default function RestockPlan() {
         return () => {
             cancelled = true
         }
-    }, [params])
+    }, [applied, nonce])
+
+    const setParams = (next: Params) => setDraft(next)
+    const params = draft
 
     const meta = state.meta
     const totals = meta?.totals
@@ -141,6 +161,9 @@ export default function RestockPlan() {
                         max={100}
                         value={params.growthPct}
                         onChange={(e) => setParams({ ...params, growthPct: Number(e.target.value) })}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') inspect()
+                        }}
                     />
                 </label>
                 <label className="restock-field">
@@ -154,6 +177,9 @@ export default function RestockPlan() {
                         min={0}
                         value={params.minAmount}
                         onChange={(e) => setParams({ ...params, minAmount: Number(e.target.value) })}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') inspect()
+                        }}
                     />
                 </label>
                 <label className="restock-field">
@@ -166,6 +192,18 @@ export default function RestockPlan() {
                         ))}
                     </select>
                 </label>
+                <div className="restock-apply">
+                    <button
+                        type="button"
+                        className={dirty ? 'restock-inspect restock-inspect--pending' : 'restock-inspect'}
+                        onClick={inspect}
+                        disabled={state.loading}
+                        title="Apply these settings and re-run the forecast"
+                    >
+                        {state.loading ? 'Inspecting…' : 'Inspect'}
+                    </button>
+                    {dirty && !state.loading && <span className="restock-dirty">settings changed</span>}
+                </div>
             </div>
 
             {window && (
