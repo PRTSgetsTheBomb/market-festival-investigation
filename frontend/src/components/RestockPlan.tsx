@@ -90,6 +90,10 @@ export default function RestockPlan() {
     const backtest = meta?.backtest
     const groups = meta?.groups ?? []
     const years = meta?.history_years ?? []
+    const insights = meta?.insights ?? []
+    const growth = meta?.params?.growth ?? 0
+    // 增长是"假设值"：正增长用绿色（备货加码）、负增长用红色（收紧）、持平用中性灰
+    const growthTone = growth > 0 ? 'restock-card--up' : growth < 0 ? 'restock-card--down' : 'restock-card--flat'
 
     const download = () => {
         if (!meta || state.rows.length === 0) return
@@ -169,24 +173,27 @@ export default function RestockPlan() {
             {!state.loading && totals && (
                 <>
                     <div className="restock-cards">
-                        <div className="restock-card">
+                        <div className="restock-card restock-card--units">
                             <div className="restock-card-label">Recommended units</div>
                             <div className="restock-card-value">{num(totals.order_qty)}</div>
                             <div className="restock-card-sub">{totals.skus} SKUs · {totals.groups} categories</div>
                         </div>
-                        <div className="restock-card">
+                        <div className="restock-card restock-card--cartons">
                             <div className="restock-card-label">Recommended cartons</div>
                             <div className="restock-card-value">{num(totals.packs, 0)}</div>
                             <div className="restock-card-sub">{totals.without_pack} SKUs without pack size</div>
                         </div>
-                        <div className="restock-card">
+                        <div className="restock-card restock-card--cost">
                             <div className="restock-card-label">Estimated cost</div>
                             <div className="restock-card-value">{money(totals.cost)}</div>
                             <div className="restock-card-sub">{totals.cost_known_skus} SKUs with a quote</div>
                         </div>
-                        <div className="restock-card">
+                        <div className={`restock-card restock-card--growth ${growthTone}`}>
                             <div className="restock-card-label">Growth assumption</div>
-                            <div className="restock-card-value">{(meta.params?.growth ?? 0) * 100}%</div>
+                            <div className="restock-card-value">
+                                {(meta.params?.growth ?? 0) > 0 ? '+' : ''}
+                                {Math.round((meta.params?.growth ?? 0) * 1000) / 10}%
+                            </div>
                             <div className="restock-card-sub">gross demand, stock not deducted</div>
                         </div>
                     </div>
@@ -216,8 +223,22 @@ export default function RestockPlan() {
                         </div>
                     )}
 
-                    <h3 className="restock-section-title">Summary by category</h3>
-                    <table className="restock-table">
+                    {insights.length > 0 && (
+                        <section className="restock-insights">
+                            <div className="restock-insights-head">
+                                <span className="restock-insights-title">Why this order</span>
+                                <span className="restock-insights-badge">auto-generated from this result</span>
+                            </div>
+                            {insights.map((it) => (
+                                <article key={it.title} className={`restock-insight restock-insight--${it.tone}`}>
+                                    <h4 className="restock-insight-title">{it.title}</h4>
+                                    <p className="restock-insight-body">{it.body}</p>
+                                </article>
+                            ))}
+                        </section>
+                    )}
+
+                    <h3 className="restock-section-title">Summary by category</h3>                    <table className="restock-table">
                         <thead>
                             <tr>
                                 <th>Category</th>

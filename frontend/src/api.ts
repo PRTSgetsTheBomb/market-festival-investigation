@@ -107,7 +107,14 @@ export interface ForecastMeta {
     }
     groups?: ForecastGroup[]
     backtest?: ForecastBacktest | null
+    insights?: ForecastInsight[]
     excluded?: { not_significant: number; not_sold_last_year: number; below_min_amount: number }
+}
+
+export interface ForecastInsight {
+    tone: 'good' | 'info' | 'warn'
+    title: string
+    body: string
 }
 
 export const HOLIDAYS = [

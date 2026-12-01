@@ -79,8 +79,134 @@
   margin-top: 2px;
 }
 
-.restock-section-title {
-  margin: 28px 0 8px;
+/* 四张卡按语义配色：数量=蓝、物流箱数=青、金额=琥珀（支出）、增长假设=按方向变色 */
+.restock-card--units {
+  border-color: #dbe6ff;
+  border-left: 4px solid #2563eb;
+  background: #f7faff;
+}
+
+.restock-card--units .restock-card-value {
+  color: #1d4ed8;
+}
+
+.restock-card--cartons {
+  border-color: #d5f0ea;
+  border-left: 4px solid #0d9488;
+  background: #f5fdfb;
+}
+
+.restock-card--cartons .restock-card-value {
+  color: #0f766e;
+}
+
+.restock-card--cost {
+  border-color: #fbe7c6;
+  border-left: 4px solid #d97706;
+  background: #fffbf4;
+}
+
+.restock-card--cost .restock-card-value {
+  color: #b45309;
+}
+
+.restock-card--up {
+  border-color: #d7f0db;
+  border-left: 4px solid #16a34a;
+  background: #f6fcf7;
+}
+
+.restock-card--up .restock-card-value {
+  color: #15803d;
+}
+
+.restock-card--down {
+  border-color: #f8dcdc;
+  border-left: 4px solid #dc2626;
+  background: #fdf7f7;
+}
+
+.restock-card--down .restock-card-value {
+  color: #b91c1c;
+}
+
+.restock-card--flat {
+  border-color: #e2e8f0;
+  border-left: 4px solid #94a3b8;
+  background: #fafbfc;
+}
+
+.restock-card--flat .restock-card-value {
+  color: #475569;
+}
+
+.restock-insights {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid #e8e6f5;
+  border-radius: 8px;
+  background: #fcfbff;
+}
+
+.restock-insights-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.restock-insights-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #2f2a45;
+}
+
+.restock-insights-badge {
+  font-size: 11px;
+  color: #7b6cb0;
+  background: #f1eefb;
+  border-radius: 10px;
+  padding: 2px 8px;
+}
+
+.restock-insight {
+  padding: 10px 12px;
+  border-left: 3px solid #cbd5e1;
+  background: #fff;
+  border-radius: 0 6px 6px 0;
+}
+
+.restock-insight + .restock-insight {
+  margin-top: 8px;
+}
+
+.restock-insight--good {
+  border-left-color: #16a34a;
+}
+
+.restock-insight--info {
+  border-left-color: #2563eb;
+}
+
+.restock-insight--warn {
+  border-left-color: #d97706;
+}
+
+.restock-insight-title {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #222;
+}
+
+.restock-insight-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #444;
+}
+
+.restock-section-title {  margin: 28px 0 8px;
   font-size: 15px;
 }
 

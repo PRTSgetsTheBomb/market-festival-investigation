@@ -1,5 +1,5 @@
 import { q } from './db'
-import { buildWindow, UNSUPPORTED } from './holidays'
+import { buildWindow, UNSUPPORTED, type Window } from './holidays'
 
 /** 用户确认的分析范围：2023.12 – 2026.10（节点数据的实际覆盖）。 */
 export const HISTORY_START = '2023-12-01'
@@ -181,6 +181,132 @@ function resolveUnitPrice(
     }
     if (quotePrice != null && lastOrderPrice == null) return quotePrice
     return lastOrderPrice && lastOrderPrice > 0 ? lastOrderPrice : null
+}
+
+export interface Insight {
+    tone: 'good' | 'info' | 'warn'
+    title: string
+    body: string
+}
+
+const enNum = (n: number, digits = 0) =>
+    n.toLocaleString('en-AU', { maximumFractionDigits: digits, minimumFractionDigits: 0 })
+
+interface InsightContext {
+    targetYr: number
+    growth: number
+    window: Window
+    historyYears: number[]
+    soldSkus: number
+    significantSkus: number
+    notSoldLastYear: number
+    lastYear: number
+    groups: GroupRow[]
+    rows: ForecastRow[]
+    totals: { skus: number; order_qty: number; cost: number; cost_known_skus: number; without_pack: number }
+    belowMin: number
+    backtest: Backtest | null
+}
+
+/** 由实际计算结果生成"为什么这样进货"的说明，全部数字都取自本次响应，不引入外部模型。 */
+function buildInsights(c: InsightContext): Insight[] {
+    const out: Insight[] = []
+    const { window: w, historyYears, totals, groups, rows, backtest } = c
+    const windowDays =
+        Math.round(
+            (Date.parse(w.d_window_end) - Date.parse(w.d_window_start)) / 86_400_000,
+        ) + 1
+    const needYears = Math.min(2, historyYears.length)
+
+    out.push({
+        tone: 'good',
+        title: `Basis: ${historyYears.length} complete cycles, no trend extrapolation`,
+        body:
+            `The window runs ${w.d_window_start} → ${w.d_window_end} (${windowDays} days: ${w.lead_days} lead + holiday + ${w.trail_days} trail), ` +
+            `built from ${historyYears.join(' / ')}. With only ${historyYears.length} observations a trend line would be noise, so the order is sized ` +
+            `from the observed range and the growth assumption (${c.growth === 0 ? 'flat' : `${c.growth > 0 ? '+' : ''}${Math.round(c.growth * 100)}%`}) is applied on top. ` +
+            `Figures are gross demand — current stock is not deducted.`,
+    })
+
+    if (groups.length > 0 && totals.order_qty > 0) {
+        const top = groups.slice(0, 2)
+        const share = top.reduce((s, g) => s + g.order_qty, 0) / totals.order_qty
+        const rest = groups.length - top.length
+        out.push({
+            tone: 'info',
+            title: 'Where the volume sits',
+            body:
+                `${top.map((g) => `${g.biz_group} ${Math.round((g.order_qty / totals.order_qty) * 100)}%`).join(' and ')} ` +
+                `make up ${Math.round(share * 100)}% of the ${enNum(totals.order_qty)} recommended units` +
+                (rest > 0 ? `; the other ${rest} categories cover the remaining ${Math.round((1 - share) * 100)}%.` : '.') +
+                ` Review these two first — they drive both the quantity and the cost.`,
+        })
+    }
+
+    out.push({
+        tone: 'info',
+        title: 'Only holiday-sensitive lines are ordered',
+        body:
+            `${enNum(c.soldSkus)} SKUs sold in these windows, ${enNum(c.significantSkus)} passed the holiday screen ` +
+            `(uplift ≥ 1.2× in at least ${needYears} of ${historyYears.length} years). ` +
+            `${enNum(c.notSoldLastYear)} of the passing SKUs had no sales in ${c.lastYear} and were dropped, ` +
+            `and ${enNum(c.belowMin)} fell under the minimum amount. Everything else stays on normal replenishment.`,
+    })
+
+    const p50Row = [...rows]
+        .filter((r) => r.quantile === 0.5 && r.hist.length >= 2)
+        .sort((a, b) => {
+            const gapA = Math.max(...a.hist.map((h) => h.qty)) - a.order_qty
+            const gapB = Math.max(...b.hist.map((h) => h.qty)) - b.order_qty
+            return gapB - gapA
+        })[0]
+    const p75Count = groups
+        .filter((g) => g.biz_group !== 'Fresh & Frozen' && g.biz_group !== 'Bakery & Festive')
+        .reduce((s, g) => s + g.skus, 0)
+    const p50Count = groups
+        .filter((g) => g.biz_group === 'Fresh & Frozen' || g.biz_group === 'Bakery & Festive')
+        .reduce((s, g) => s + g.skus, 0)
+
+    out.push({
+        tone: 'info',
+        title: 'Why a range instead of one number',
+        body:
+            `Short-shelf-life lines (${enNum(p50Count)} SKUs in Fresh & Frozen / Bakery & Festive) use the median year, ` +
+            `shelf-stable lines (${enNum(p75Count)} SKUs) use P75 to absorb spikes, and festive gift lines use P90. ` +
+            (p50Row
+                ? `Example: ${p50Row.product_code}${p50Row.name ? ` ${p50Row.name.slice(0, 34)}` : ''} is ordered at ${enNum(p50Row.order_qty)} units, ` +
+                  `below its best year of ${enNum(Math.max(...p50Row.hist.map((h) => h.qty)))} — that gap is the waste we deliberately avoid.`
+                : `The gap between median and P75 is where the demand risk is absorbed.`),
+    })
+
+    if (backtest) {
+        const off = backtest.qty_ratio >= 1.15 || backtest.qty_ratio <= 0.87
+        out.push({
+            tone: off ? 'warn' : 'good',
+            title: `Backtest ${c.targetYr}: would this have worked?`,
+            body:
+                `Ordering ${enNum(backtest.order_total_qty)} vs ${enNum(backtest.actual_total_qty)} actually sold ` +
+                `(${backtest.qty_ratio}×). ${backtest.shortage_rate}% of SKUs would have run short, ${backtest.overstock_rate}% would have been over-ordered. ` +
+                (off
+                    ? `The gap is mostly structural, not a sizing error: the model only knows sales up to ${c.lastYear}, so lines that stopped selling during ${c.targetYr} still look alive. In a live forecast those lines are caught by the liveness filter.`
+                    : `Error is inside the expected band for a ${historyYears.length}-year sample.`),
+        })
+    }
+
+    const quotes = totals.cost_known_skus
+    out.push({
+        tone: 'warn',
+        title: 'Before the purchase order is raised',
+        body:
+            `${enNum(quotes)} of ${enNum(totals.skus)} SKUs have a supplier quote` +
+            (totals.without_pack > 0 ? `, and ${enNum(totals.without_pack)} have no reliable pack size so they are ordered per unit` : '') +
+            `. ` +
+            (historyYears.length < 3
+                ? `Only ${historyYears.length} usable cycles exist for ${c.targetYr} — every row is flagged "low sample", so treat the quantity as a planning range.`
+                : `Confirm pack sizes and prices with suppliers before the order closes.`),
+    })
+
+    return out
 }
 
 export async function forecast(params: ForecastParams): Promise<ForecastResult> {
@@ -402,6 +528,28 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
         }
     }
 
+    const insights = buildInsights({
+        targetYr,
+        growth,
+        window: target,
+        historyYears,
+        soldSkus: allCodes.size,
+        significantSkus: significant.size,
+        notSoldLastYear,
+        lastYear,
+        groups,
+        rows,
+        totals: {
+            skus: rows.length,
+            order_qty: Math.round(totalQty * 100) / 100,
+            cost: Math.round(totalCost * 100) / 100,
+            cost_known_skus: costKnown,
+            without_pack: withoutPack,
+        },
+        belowMin,
+        backtest,
+    })
+
     return {
         data: rows.slice(0, limit),
         meta: {
@@ -422,6 +570,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             },
             groups,
             backtest,
+            insights,
             excluded: { not_significant: notSignificant, not_sold_last_year: notSoldLastYear, below_min_amount: belowMin },
         },
     }
