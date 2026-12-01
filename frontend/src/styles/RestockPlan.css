@@ -427,9 +427,11 @@
   position: relative;
 }
 
-.restock-table--summary .share-cell {
-  color: #8a8a8a;
+.cell-pct {
+  margin-left: 8px;
   font-size: 12px;
+  font-weight: 400;
+  color: #9a9a9a;
 }
 
 .restock-table--summary tfoot .summary-total td {
