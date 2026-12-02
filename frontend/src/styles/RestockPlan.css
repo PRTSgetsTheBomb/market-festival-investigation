@@ -110,6 +110,16 @@
   color: #b45309;
 }
 
+.restock-card--profit {
+  border-color: #d5ece1;
+  border-left: 4px solid #0f766e;
+  background: #f4fbf8;
+}
+
+.restock-card--profit .restock-card-value {
+  color: #0f766e;
+}
+
 .restock-card--up {
   border-color: #d7f0db;
   border-left: 4px solid #16a34a;
@@ -214,6 +224,112 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
+}
+
+/* 表格滚动容器：sticky 表头必须相对「同一个既管纵向又管横向」的容器定位，
+   所以把 overflow 放在外层 div 上，而不是表格自己身上 */
+.restock-table-wrap {
+  max-height: 72vh;
+  overflow: auto;
+  border: 1px solid #eee;
+  border-radius: 8px;
+}
+
+.restock-table--sku {
+  /* 固定列宽：auto 布局会把 # / code 压窄，冻结列的 left 偏移就对不上了。
+     宽度由 colgroup 决定，表格本身按内容宽度展开（超出容器横向滚动）。 */
+  table-layout: fixed;
+  width: max-content;
+  min-width: 100%;
+  /* border-collapse: collapse 下 sticky 表头会丢边框，改用 separate */
+  border-collapse: separate;
+  border-spacing: 0;
+  white-space: nowrap;
+}
+
+/* 固定布局下内容超出列宽会溢出到邻格，统一用省略号收住 */
+.restock-table--sku th,
+.restock-table--sku td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.restock-table--sku .col-rank { width: 46px; }
+.restock-table--sku .col-code { width: 84px; }
+.restock-table--sku .col-name { width: 260px; }
+.restock-table--sku .col-category { width: 150px; }
+.restock-table--sku .col-hist { width: 72px; }
+.restock-table--sku .col-quantile { width: 92px; }
+.restock-table--sku .col-order { width: 128px; }
+.restock-table--sku .col-pack { width: 96px; }
+.restock-table--sku .col-carton { width: 84px; }
+.restock-table--sku .col-unit { width: 88px; }
+.restock-table--sku .col-cost { width: 96px; }
+.restock-table--sku .col-retail { width: 84px; }
+.restock-table--sku .col-profit { width: 96px; }
+.restock-table--sku .col-margin { width: 84px; }
+.restock-table--sku .col-flags { width: 200px; }
+.restock-table--sku .col-actual { width: 80px; }
+
+.restock-table--sku thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #fafafa;
+  box-shadow: inset 0 -2px 0 #ddd;
+  border-bottom: none;
+}
+
+/* 前 3 列横向冻结：滚到右边时仍能看到这是哪一行。
+   left 偏移只依赖前两列的固定宽度，所以 # / code 必须钉死宽度（border-box 让宽度含 padding）。 */
+.restock-table--sku th:nth-child(-n + 3),
+.restock-table--sku td:nth-child(-n + 3) {
+  position: sticky;
+  box-sizing: border-box;
+  background: #fff;
+}
+
+.restock-table--sku th:nth-child(1),
+.restock-table--sku td:nth-child(1) {
+  left: 0;
+}
+
+.restock-table--sku th:nth-child(2),
+.restock-table--sku td:nth-child(2) {
+  left: 46px;
+}
+
+.restock-table--sku th:nth-child(3),
+.restock-table--sku td:nth-child(3) {
+  left: 130px;
+  box-shadow: inset -1px 0 0 #e6e6e6;
+}
+
+/* 表头的冻结格既钉上边又钉左边，层级要同时高过滚动表头和冻结的正文格 */
+.restock-table--sku thead th:nth-child(-n + 3) {
+  z-index: 3;
+}
+
+.restock-table--sku thead th:nth-child(3) {
+  box-shadow: inset 0 -2px 0 #ddd, inset -1px 0 0 #e6e6e6;
+}
+
+.restock-table--sku tbody td:nth-child(-n + 3) {
+  z-index: 1;
+}
+
+.restock-table--sku tbody tr:hover td:nth-child(-n + 3) {
+  background: #fcfcfc;
+}
+
+/* 名称过长时截断，否则列宽会被撑开、冻结边界跟着漂移 */
+.sku-name {
+  display: inline-block;
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
 }
 
 .restock-table th {

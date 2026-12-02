@@ -45,7 +45,8 @@ function toCsv(rows: ForecastRow[], meta: ForecastMeta): string {
         'product_code', 'name', 'biz_group', 'category',
         ...years.map((y) => `qty_${y}`),
         'quantile', 'predicted_qty', 'order_qty', 'pack_unit', 'packs',
-        'unit_price', 'cost', 'confidence', 'outlier', 'actual_qty',
+        'unit_price', 'cost', 'retail_price', 'revenue', 'gross_profit', 'margin_pct',
+        'confidence', 'outlier', 'actual_qty',
     ]
     const esc = (v: unknown) => {
         const s = v == null ? '' : String(v)
@@ -58,7 +59,9 @@ function toCsv(rows: ForecastRow[], meta: ForecastMeta): string {
             r.product_code, r.name ?? '', r.biz_group, r.category ?? '',
             ...years.map((y) => histMap.get(y) ?? 0),
             r.quantile, r.predicted_qty, r.order_qty, r.pack_unit ?? '', r.packs ?? '',
-            r.unit_price ?? '', r.cost ?? '', r.confidence, r.outlier ? 'outlier' : '', r.actual_qty ?? '',
+            r.unit_price ?? '', r.cost ?? '', r.retail_price ?? '', r.revenue ?? '',
+            r.gross_profit ?? '', r.margin == null ? '' : Math.round(r.margin * 1000) / 10,
+            r.confidence, r.outlier ? 'outlier' : '', r.actual_qty ?? '',
         ].map(esc).join(','))
     }
     return lines.join('\n')
@@ -285,6 +288,22 @@ export default function RestockPlan() {
                                 {totals.cost_unverified_skus > 0 && ` · ${totals.cost_unverified_skus} priced above retail, excluded`}
                             </div>
                         </div>
+                        <div className="restock-card restock-card--profit">
+                            <div className="restock-card-label">
+                                <span
+                                    className="tip"
+                                    data-tip="order qty × retail shelf price − purchase cost. Both sides are GST-inclusive, so the margin % is exact but the dollar figure still contains the GST on the margin."
+                                    tabIndex={0}
+                                >
+                                    Expected gross profit
+                                </span>
+                            </div>
+                            <div className="restock-card-value">{money(totals.gross_profit)}</div>
+                            <div className="restock-card-sub">
+                                {totals.margin_pct == null ? 'no revenue basis' : `${totals.margin_pct}% margin`}
+                                {' · '}{totals.profit_known_skus} SKUs priced
+                            </div>
+                        </div>
                         <div className={`restock-card restock-card--growth ${growthTone}`}>
                             <div className="restock-card-label">Growth assumption</div>
                             <div className="restock-card-value">
@@ -394,24 +413,46 @@ export default function RestockPlan() {
                     {state.rows.length === 0 ? (
                         <p className="restock-empty">No SKU matches these filters — try lowering the minimum amount.</p>
                     ) : (
-                        <table className="restock-table restock-table--sku">
-                            <thead>
-                                <tr>
-                                    <th>#</th>
-                                    {renderSortTh('code', 'code', 'text')}
-                                    {renderSortTh('name', 'product', 'text')}
-                                    {renderSortTh('biz_group', 'category', 'text')}
-                                    {years.map((y) => renderSortTh(`hist_${y}`, String(y), 'num'))}
-                                    {renderSortTh('quantile', 'quantile', 'num')}
-                                    {renderSortTh('order_qty', 'recommended', 'num')}
-                                    {renderSortTh('pack_unit', 'pack size', 'num')}
-                                    {renderSortTh('packs', 'cartons', 'num')}
-                                    {renderSortTh('unit_price', 'unit cost', 'num')}
-                                    {renderSortTh('cost', 'cost', 'num')}
-                                    <th>flags</th>
-                                    {backtest && renderSortTh('actual_qty', 'actual', 'num')}
-                                </tr>
-                            </thead>
+                        <div className="restock-table-wrap">
+                            <table className="restock-table restock-table--sku">
+                                <colgroup>
+                                    <col className="col-rank" />
+                                    <col className="col-code" />
+                                    <col className="col-name" />
+                                    <col className="col-category" />
+                                    {years.map((y) => <col key={y} className="col-hist" />)}
+                                    <col className="col-quantile" />
+                                    <col className="col-order" />
+                                    <col className="col-pack" />
+                                    <col className="col-carton" />
+                                    <col className="col-unit" />
+                                    <col className="col-cost" />
+                                    <col className="col-retail" />
+                                    <col className="col-profit" />
+                                    <col className="col-margin" />
+                                    <col className="col-flags" />
+                                    {backtest && <col className="col-actual" />}
+                                </colgroup>
+                                <thead>
+                                    <tr>
+                                        <th>#</th>
+                                        {renderSortTh('code', 'code', 'text')}
+                                        {renderSortTh('name', 'product', 'text')}
+                                        {renderSortTh('biz_group', 'category', 'text')}
+                                        {years.map((y) => renderSortTh(`hist_${y}`, String(y), 'num'))}
+                                        {renderSortTh('quantile', 'quantile', 'num')}
+                                        {renderSortTh('order_qty', 'recommended', 'num')}
+                                        {renderSortTh('pack_unit', 'pack size', 'num')}
+                                        {renderSortTh('packs', 'cartons', 'num')}
+                                        {renderSortTh('unit_price', 'unit cost', 'num')}
+                                        {renderSortTh('cost', 'cost', 'num')}
+                                        {renderSortTh('retail_price', 'retail', 'num')}
+                                        {renderSortTh('gross_profit', 'profit', 'num')}
+                                        {renderSortTh('margin', 'margin', 'num')}
+                                        <th>flags</th>
+                                        {backtest && renderSortTh('actual_qty', 'actual', 'num')}
+                                    </tr>
+                                </thead>
                             <tbody>
                                 {state.rows.map((r, i) => {
                                     const histMap = new Map(r.hist.map((h) => [h.yr, h.qty]))
@@ -419,7 +460,7 @@ export default function RestockPlan() {
                                         <tr key={r.product_code}>
                                             <td>{i + 1}</td>
                                             <td>{r.product_code}</td>
-                                            <td>{r.name ?? '—'}</td>
+                                            <td><span className="sku-name">{r.name ?? '—'}</span></td>
                                             <td>{r.biz_group}</td>
                                             {years.map((y) => (
                                                 <td key={y} className="num">{num(histMap.get(y) ?? 0)}</td>
@@ -430,6 +471,9 @@ export default function RestockPlan() {
                                             <td className="num">{num(r.packs, 2)}</td>
                                             <td className="num">{r.unit_price == null ? '—' : `$${r.unit_price.toFixed(2)}`}</td>
                                             <td className="num">{money(r.cost)}</td>
+                                            <td className="num">{r.retail_price == null ? '—' : `$${r.retail_price.toFixed(2)}`}</td>
+                                            <td className="num">{money(r.gross_profit)}</td>
+                                            <td className="num">{r.margin == null ? '—' : `${Math.round(r.margin * 100)}%`}</td>
                                             <td>
                                                 {r.confidence === 'low' && <span className="restock-badge restock-badge-low">low sample</span>}
                                                 {r.outlier && <span className="restock-badge restock-badge-outlier">outlier</span>}
@@ -456,7 +500,8 @@ export default function RestockPlan() {
                                     )
                                 })}
                             </tbody>
-                        </table>
+                            </table>
+                        </div>
                     )}
 
                     <div className="restock-actions">

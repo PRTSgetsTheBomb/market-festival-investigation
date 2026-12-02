@@ -34,6 +34,11 @@ export interface ForecastRow {
     packs: number | null
     unit_price: number | null
     cost: number | null
+    retail_price: number | null
+    revenue: number | null
+    gross_profit: number | null
+    /** 毛利率 = gross_profit ÷ revenue，与 GST 口径无关（分子分母同basis） */
+    margin: number | null
     price_check: 'ok' | 'fixed' | 'unverified'
     confidence: 'high' | 'low'
     outlier: boolean
@@ -45,6 +50,8 @@ export interface GroupRow {
     skus: number
     order_qty: number
     cost: number
+    revenue: number
+    gross_profit: number
 }
 
 export interface Backtest {
@@ -340,6 +347,10 @@ function sortValue(row: ForecastRow, key: string): number | string | null {
         case 'packs': return row.packs
         case 'unit_price': return row.unit_price
         case 'cost': return row.cost
+        case 'retail_price': return row.retail_price
+        case 'revenue': return row.revenue
+        case 'gross_profit': return row.gross_profit
+        case 'margin': return row.margin
         case 'actual_qty': return row.actual_qty
         default: return row.order_qty
     }
@@ -526,6 +537,14 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
         if (order < 1) continue
 
         const cost = price == null || priceCheck === 'unverified' ? null : Math.round(order * price * 100) / 100
+        // 收入按零售价计：进货数量 × 货物单价。零售价缺失或成本不可信时不推算利润
+        const retailPrice = retail != null && retail > 0 ? retail : null
+        const revenue = retailPrice == null ? null : Math.round(order * retailPrice * 100) / 100
+        const grossProfit = revenue == null || cost == null ? null : Math.round((revenue - cost) * 100) / 100
+        const margin =
+            grossProfit == null || revenue == null || revenue <= 0
+                ? null
+                : Math.round((grossProfit / revenue) * 1000) / 1000
         // 价格不可信时仍用该价格估算金额，保证"最小金额"过滤是美元口径
         const amount = cost ?? (price != null ? order * price : order)
         if (amount < minAmount) {
@@ -550,6 +569,10 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             packs: unit ? Math.round((order / unit) * 100) / 100 : null,
             unit_price: price,
             cost,
+            retail_price: retailPrice,
+            revenue,
+            gross_profit: grossProfit,
+            margin,
             price_check: priceCheck,
             confidence: c.hist.length >= 3 ? 'high' : 'low',
             outlier: c.outlier,
@@ -565,18 +588,41 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     let totalQty = 0
     let totalCost = 0
     let totalPacks = 0
+    let totalRevenue = 0
+    let totalProfit = 0
+    let profitKnownSkus = 0
     for (const r of rows) {
         totalQty += r.order_qty
         totalCost += countCost(r)
         totalPacks += r.packs ?? 0
-        const g = groupMap.get(r.biz_group) ?? { biz_group: r.biz_group, skus: 0, order_qty: 0, cost: 0 }
+        if (r.gross_profit != null && r.revenue != null) {
+            totalRevenue += r.revenue
+            totalProfit += r.gross_profit
+            profitKnownSkus++
+        }
+        const g = groupMap.get(r.biz_group) ?? {
+            biz_group: r.biz_group,
+            skus: 0,
+            order_qty: 0,
+            cost: 0,
+            revenue: 0,
+            gross_profit: 0,
+        }
         g.skus++
         g.order_qty += r.order_qty
         g.cost += countCost(r)
+        g.revenue += r.revenue ?? 0
+        g.gross_profit += r.gross_profit ?? 0
         groupMap.set(r.biz_group, g)
     }
     const groups = [...groupMap.values()]
-        .map((g) => ({ ...g, order_qty: Math.round(g.order_qty * 100) / 100, cost: Math.round(g.cost * 100) / 100 }))
+        .map((g) => ({
+            ...g,
+            order_qty: Math.round(g.order_qty * 100) / 100,
+            cost: Math.round(g.cost * 100) / 100,
+            revenue: Math.round(g.revenue * 100) / 100,
+            gross_profit: Math.round(g.gross_profit * 100) / 100,
+        }))
         .sort((a, b) => b.order_qty - a.order_qty)
 
     let backtest: Backtest | null = null
@@ -632,12 +678,17 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             window: target,
             history_years: historyYears,
             params: { growth, min_amount: minAmount, limit, sort: params.sort ?? 'order_qty', dir: params.dir ?? 'desc', rounding: 'full_carton' },
+            profit_basis: 'revenue = order qty × retail shelf price; gross profit = revenue − purchase cost. Both sides are GST-inclusive, so the margin % is exact and the dollar figure is pre-GST minus the GST on the margin.',
             totals: {
                 skus: rows.length,
                 groups: groups.length,
                 order_qty: Math.round(totalQty * 100) / 100,
                 packs: Math.round(totalPacks * 100) / 100,
                 cost: Math.round(totalCost * 100) / 100,
+                revenue: Math.round(totalRevenue * 100) / 100,
+                gross_profit: Math.round(totalProfit * 100) / 100,
+                margin_pct: totalRevenue > 0 ? Math.round((totalProfit / totalRevenue) * 1000) / 10 : null,
+                profit_known_skus: profitKnownSkus,
                 cost_known_skus: costKnown,
                 cost_unverified_skus: costUnverified,
                 without_pack: withoutPack,

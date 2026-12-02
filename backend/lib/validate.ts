@@ -114,7 +114,8 @@ export function readMinAmount(v: string | null, def = 100): number {
 // 备货明细的排序字段白名单；hist_YYYY 表示某个历史年度的窗口销量
 const SORTS = [
     'code', 'name', 'biz_group', 'quantile', 'order_qty', 'pack_unit',
-    'packs', 'unit_price', 'cost', 'actual_qty',
+    'packs', 'unit_price', 'cost', 'retail_price', 'revenue', 'gross_profit',
+    'margin', 'actual_qty',
 ] as const
 export function readSort(v: string | null, def = 'order_qty'): string {
     if(!v) return def
