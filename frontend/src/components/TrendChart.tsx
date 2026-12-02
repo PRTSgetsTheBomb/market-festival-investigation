@@ -1,19 +1,19 @@
 import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
 import Chart from './Chart';
-import type { TrendRow, YoyRow } from '../api';
+import type { BaselineRow, TrendRow, YoyRow } from '../api';
 
-type Base = { offsets: number[]; duringOffsets: number[] }
+type Base = { offsets: number[]; duringOffsets: number[]; baselines: BaselineRow[]; years: number[] }
 
 type Props =
     | (Base & { rows: YoyRow[]; mode?: 'yoy' })
-    | (Base & { rows: TrendRow[]; mode: 'window' })
+    | (Base & { rows: TrendRow[]; mode: 'window'; yr: number })
 
 export default function TrendChart(props: Props) {
     const option = useMemo<EChartsOption>(() => {
         return props.mode === 'window'
-            ? windowOption(props.rows, props.offsets, props.duringOffsets)
-            : yoyOption(props.rows, props.offsets, props.duringOffsets)
+            ? windowOption(props.rows, props.offsets, props.duringOffsets, props.baselines, props.yr, props.years)
+            : yoyOption(props.rows, props.offsets, props.duringOffsets, props.baselines)
     }, [props])
 
     return <Chart option={option} height={360} />
@@ -21,6 +21,24 @@ export default function TrendChart(props: Props) {
 
 const num = (v: number | null | undefined) =>
     v == null ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: 0 })
+
+/**
+ * 每一年一个色相 + 一种点形状。
+ * 同色系的深浅在四条线交叠时几乎分不出来，所以按年份区分色相；
+ * 刻意避开纯红/橙（Category index 里那两个色表示「高于常态」），
+ * 同时用不同 symbol 再区分一层，色觉障碍也能靠形状认年。
+ */
+const YEAR_STYLES = [
+    { color: '#0072b2', symbol: 'circle' },
+    { color: '#009e73', symbol: 'rect' },
+    { color: '#e69f00', symbol: 'triangle' },
+    { color: '#cc79a7', symbol: 'diamond' },
+    { color: '#56b4e9', symbol: 'roundRect' },
+]
+
+function yearStyle(i: number) {
+    return YEAR_STYLES[i % YEAR_STYLES.length]
+}
 
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -146,11 +164,37 @@ function yoyHead(
     return `<b>${dow}${phrase}</b>`
 }
 
+/** 基线虚线：每年一条，颜色同年份折线，压低透明度避免和折线抢注意力 */
+function baselineMarkLine(base: number | undefined, color: string, showLabel: boolean) {
+    if (base == null) return undefined
+    return {
+        silent: true,
+        symbol: 'none' as const,
+        lineStyle: { color, type: [4, 4] as [number, number], width: 1, opacity: 0.5 },
+        label: {
+            show: showLabel,
+            formatter: `normal ${num(base)}`,
+            position: 'insideEndTop' as const,
+            // 默认居中会把文字挤出绘图区右边界
+            align: 'right' as const,
+            color: '#8a8a8a',
+            fontSize: 10,
+        },
+        data: [{ yAxis: base }],
+    }
+}
+
 /** 同一节日逐年对比：x 是相对节日的天数偏移，每年一条线 */
-function yoyOption(rows: YoyRow[], offsets: number[], duringOffsets: number[]): EChartsOption {
+function yoyOption(
+    rows: YoyRow[],
+    offsets: number[],
+    duringOffsets: number[],
+    baselines: BaselineRow[],
+): EChartsOption {
     const years = Array.from(new Set(rows.map(r => r.yr))).sort()
     const rowOf = new Map(rows.map((r) => [`${r.yr}:${r.day_offset}`, r]))
     const during = [...duringOffsets].sort((a, b) => a - b)
+    const baseOf = new Map(baselines.map((b) => [b.yr, b.base]))
 
     return {
         tooltip: {
@@ -163,7 +207,12 @@ function yoyOption(rows: YoyRow[], offsets: number[], duringOffsets: number[]): 
                 const lines = list.map((p) => {
                     const row = rowOf.get(`${p.seriesName}:${offset}`)
                     const when = row ? `${row.d} ${weekday(row.d)}` : '—'
-                    return `${p.marker}${p.seriesName} &nbsp;<span style="color:#999">${when}</span>&nbsp; ${num(p.value)} sales/day`
+                    const base = baseOf.get(Number(p.seriesName))
+                    const vs =
+                        base && typeof p.value === 'number'
+                            ? ` · <b>${(p.value / base).toFixed(2)}×</b> normal`
+                            : ''
+                    return `${p.marker}${p.seriesName} &nbsp;<span style="color:#999">${when}</span>&nbsp; ${num(p.value)} sales/day${vs}`
                 })
                 return [head, ...lines].join('<br/>')
             },
@@ -181,14 +230,21 @@ function yoyOption(rows: YoyRow[], offsets: number[], duringOffsets: number[]): 
         },
         yAxis: yAxisMain,
         series: [
-            ...years.map((y) => ({
-                name: String(y),
-                type: 'line' as const,
-                smooth: true,
-                symbolSize: 4,
-                z: 3,
-                data: offsets.map((o) => rowOf.get(`${y}:${o}`)?.sales ?? null),
-            })),
+            ...years.map((y, i) => {
+                const { color, symbol } = yearStyle(i)
+                return {
+                    name: String(y),
+                    type: 'line' as const,
+                    smooth: true,
+                    symbol,
+                    symbolSize: 6,
+                    z: 3,
+                    itemStyle: { color },
+                    lineStyle: { color, width: 2 },
+                    data: offsets.map((o) => rowOf.get(`${y}:${o}`)?.sales ?? null),
+                    markLine: baselineMarkLine(baseOf.get(y), color, false),
+                }
+            }),
             bandSeries(offsets, duringOffsets),
         ].filter(Boolean) as EChartsOption['series'],
     }
@@ -199,12 +255,22 @@ function yoyOption(rows: YoyRow[], offsets: number[], duringOffsets: number[]): 
  * x 轴沿用该节日的 day_offset 类目，数量与 YoY 图完全相同，两张图的折线因此逐点对齐；
  * 该年没有数据的日子留空，不会把曲线拉伸变形。
  */
-function windowOption(rows: TrendRow[], offsets: number[], duringOffsets: number[]): EChartsOption {
+function windowOption(
+    rows: TrendRow[],
+    offsets: number[],
+    duringOffsets: number[],
+    baselines: BaselineRow[],
+    yr: number,
+    years: number[],
+): EChartsOption {
     const byOffset = new Map(rows.map((r) => [r.day_offset, r]))
     const labels = offsets.map((o) => {
         const row = byOffset.get(o)
         return row ? `${row.d.slice(5)} ${weekday(row.d)}` : ''
     })
+    // 单年图只有一条线，取这一年自己的基线；颜色同年份在 YoY 图里的那一色
+    const base = baselines.find((b) => b.yr === yr)?.base
+    const { color, symbol } = yearStyle(Math.max(0, years.indexOf(yr)))
 
     return {
         tooltip: {
@@ -214,9 +280,10 @@ function windowOption(rows: TrendRow[], offsets: number[], duringOffsets: number
                 if (!list.length) return ''
                 const row = byOffset.get(offsets[list[0].dataIndex])
                 if (!row) return ''
+                const vs = base ? ` · <b>${(row.sales / base).toFixed(2)}×</b> normal` : ''
                 return [
                     `<b>${row.d} (${weekday(row.d)})</b> · ${row.holiday_phase}`,
-                    `sales ${num(row.sales)} / day`,
+                    `sales ${num(row.sales)} / day${vs}`,
                     `qty ${num(row.qty)}`,
                 ].join('<br/>')
             },
@@ -236,9 +303,13 @@ function windowOption(rows: TrendRow[], offsets: number[], duringOffsets: number
             {
                 name: 'sales',
                 type: 'line',
-                symbolSize: 4,
+                symbol,
+                symbolSize: 6,
                 z: 3,
+                itemStyle: { color },
+                lineStyle: { color, width: 2 },
                 data: offsets.map((o) => byOffset.get(o)?.sales ?? null),
+                markLine: baselineMarkLine(base, color, true),
             },
             bandSeries(offsets, duringOffsets),
         ].filter(Boolean) as EChartsOption['series'],

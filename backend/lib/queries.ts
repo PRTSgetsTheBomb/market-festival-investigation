@@ -1,5 +1,5 @@
 import { q } from './db'
-import type { ComparisonRow, TopProductRow, TrendRow, YoyRow } from './types'
+import type { BaselineRow, ComparisonRow, TopProductRow, TrendRow, YoyRow } from './types'
 
 // 定义常用表名，方便统一修改
 const CAL = 'c_calendar'
@@ -107,5 +107,30 @@ export async function getYoy(holiday: string, bizGroup?: string): Promise<YoyRow
         GROUP BY c.yr, c.day_offset
         ORDER BY c.day_offset, c.yr`,
         [holiday, bizGroup],
+    )
+}
+
+/**
+ * 基线：节期之前那段普通日子的日均销售额，用来回答「这两天到底比平常高多少」。
+ * c_baseline 是 lead 窗口再往前的 28 天（剔除与其他节日 during 重叠的日子），
+ * 两张趋势图只用它画一条虚线，不参与任何计算。
+ */
+export async function getBaseline(holiday: string, bizGroup?: string): Promise<BaselineRow[]> {
+    if(bizGroup) {
+        return q<BaselineRow> (
+            `SELECT yr, ROUND(sales_base, 0) AS base, d_base AS days
+            FROM c_index
+            WHERE holiday = ? AND biz_group = ?
+            ORDER BY yr`,
+            [holiday, bizGroup],
+        )
+    }
+    // 全店口径没有 biz_group 维度，c_phase_index 就是按节日的整店汇总
+    return q<BaselineRow> (
+        `SELECT yr, ROUND(base_per_day, 0) AS base, d_base AS days
+        FROM c_phase_index
+        WHERE holiday = ?
+        ORDER BY yr`,
+        [holiday],
     )
 }

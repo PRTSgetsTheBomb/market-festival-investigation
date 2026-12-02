@@ -34,6 +34,12 @@ export interface YoyRow {
     qty: number 
 }
 
+export interface BaselineRow {
+    yr: number
+    base: number
+    days: number
+}
+
 export interface ApiResult<T> {
     data: T[]
     meta: Record<string, unknown>
@@ -58,6 +64,10 @@ export interface ForecastRow {
     packs: number | null
     unit_price: number | null
     cost: number | null
+    retail_price: number | null
+    revenue: number | null
+    gross_profit: number | null
+    margin: number | null
     price_check: 'ok' | 'fixed' | 'unverified'
     confidence: 'high' | 'low'
     outlier: boolean
@@ -69,6 +79,8 @@ export interface ForecastGroup {
     skus: number
     order_qty: number
     cost: number
+    revenue: number
+    gross_profit: number
 }
 
 export interface ForecastBacktest {
@@ -103,10 +115,15 @@ export interface ForecastMeta {
         order_qty: number
         packs: number
         cost: number
+        revenue: number
+        gross_profit: number
+        margin_pct: number | null
+        profit_known_skus: number
         cost_known_skus: number
         cost_unverified_skus: number
         without_pack: number
     }
+    profit_basis?: string
     groups?: ForecastGroup[]
     backtest?: ForecastBacktest | null
     insights?: ForecastInsight[]
@@ -174,6 +191,9 @@ export const api = {
 
     trend: (holiday: string, bizGroup?: string) =>
         get<TrendRow>('/trend', { holiday, biz_group: bizGroup }),
+
+    baseline: (holiday: string, bizGroup?: string) =>
+        get<BaselineRow>('/baseline', { holiday, biz_group: bizGroup }),
 
     comparison: (holiday: string, yr?: number) =>
         get<ComparisonRow>('/comparison', { holiday, yr }),

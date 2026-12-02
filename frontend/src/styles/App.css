@@ -23,9 +23,68 @@
   margin: 16px 0;
 }
 
-.loading {
+/* 覆盖层用绝对定位，切换节日时不改变布局，页面不会上下跳 */
+.board {
+  position: relative;
+}
+
+.board-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  padding-top: 32px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.6);
+  pointer-events: none;
+}
+
+.board-loading span {
+  align-self: flex-start;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: #23252b;
+  color: #fff;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+.year-fallback {
+  margin: 16px 0;
+  padding: 16px 18px;
+  border: 1px dashed #dcdcdc;
+  border-radius: 8px;
+  background: #fafafa;
+  font-size: 13px;
+  color: #666;
+}
+
+.year-fallback p {
+  margin: 0;
+}
+
+.year-fallback-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
   color: #888;
-  padding: 8px;
+}
+
+.year-chip {
+  padding: 3px 12px;
+  border: 1px solid #d4d4d4;
+  border-radius: 999px;
+  background: #fff;
+  color: #333;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.year-chip:hover {
+  border-color: #999;
+  background: #f2f2f2;
 }
 
 .section {
@@ -64,12 +123,6 @@
   border-left: 3px solid #f08c00;
   background: #fff8e6;
   color: #7a5200;
-  font-size: 13px;
-}
-
-.empty-hint {
-  margin: 16px 0;
-  color: #888;
   font-size: 13px;
 }
 

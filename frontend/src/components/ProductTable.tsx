@@ -14,47 +14,62 @@ const FLAG_SPECIAL = [
     { flag: 'new', desc: 'never sold before the holiday' },
 ]
 
+const HEAD_TIP = {
+    category: 'Business group, the same taxonomy the Category index chart uses.',
+    during: 'Sales of the holiday window, in dollars.',
+    expected: 'What those same days sold in the normal weeks outside the holiday, scaled to the same number of days.',
+    uplift: 'Extra dollars the holiday brought in = during − expected',
+    ratio: 'during ÷ expected. — means it never sold outside the holiday, so the ratio is undefined.',
+}
+
 const num = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 0 })
 
+/** 分类 → CSS 类名；颜色定义在 ProductTable.css，组件内不写内联样式 */
+const groupSlug = (group: string) => group.toLowerCase().replace(/[^a-z]+/g, '-')
+
+/** 列头说明：复用 App.css 的 .tip，悬停或键盘聚焦时显示 */
+function Head({ tip, right, children }: { tip: string; right?: boolean; children: string }) {
+    return (
+        <th className={right ? 'num' : undefined}>
+            <span className="tip" data-tip={tip} tabIndex={0}>{children}</span>
+        </th>
+    )
+}
+
 export default function ProductTable({ rows }: { rows: TopProductRow[] }) {
-    if (!rows.length) return <p style={{ color: '#888' }}>No data for this selection</p>
+    if (!rows.length) return <p className="table-empty">No products for this selection</p>
 
     return (
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+        <table className="product-table">
             <thead>
-                <tr style={{ background: '#f5f5f5', textAlign: 'left' }}>
-                    <th style={th}>#</th>
-                    <th style={th}>code</th>
-                    <th style={th}>product</th>
-                    <th style={th}>category</th>
-                    <th style={{ ...th, textAlign: 'right' }}>during</th>
-                    <th style={{ ...th, textAlign: 'right' }}>expected</th>
-                    <th style={{ ...th, textAlign: 'right' }}>uplift</th>
-                    <th style={{ ...th, textAlign: 'right' }}>ratio</th>
-                    <th style={th}>flag</th>
+                <tr>
+                    <th className="col-rank">#</th>
+                    <th className="col-code">code</th>
+                    <th className="col-name">product</th>
+                    <Head tip={HEAD_TIP.category}>category</Head>
+                    <Head tip={HEAD_TIP.during} right>during</Head>
+                    <Head tip={HEAD_TIP.expected} right>expected</Head>
+                    <Head tip={HEAD_TIP.uplift} right>uplift</Head>
+                    <Head tip={HEAD_TIP.ratio} right>ratio</Head>
+                    <th>flag</th>
                 </tr>
             </thead>
             <tbody>
                 {rows.map((r, i) => {
                     const placeholder = r.product_code === '291874'
                     return (
-                        <tr
-                            key={r.product_code}
-                            style={{
-                                borderBottom: '1px solid #eee',
-                                opacity: placeholder ? 0.5 : 1,
-                                fontStyle: placeholder ? 'italic' : 'normal',
-                            }}
-                        >
-                            <td style={td}>{i + 1}</td>
-                            <td style={td}>{r.product_code}</td>
-                            <td style={td}>{r.name ?? '—'}</td>
-                            <td style={{ ...td, color: '#666' }}>{r.category ?? '—'}</td>
-                            <td style={{ ...td, textAlign: 'right' }}>{num(r.during_sales)}</td>
-                            <td style={{ ...td, textAlign: 'right' }}>{num(r.expect_sales)}</td>
-                            <td style={{ ...td, textAlign: 'right', fontWeight: 600 }}>{num(r.uplift)}</td>
-                            <td style={{ ...td, textAlign: 'right' }}>{r.ratio === null ? '—' : r.ratio.toFixed(2)}</td>
-                            <td style={{ ...td, color: '#666' }}>{r.flag}</td>
+                        <tr key={r.product_code} className={placeholder ? 'is-placeholder' : undefined}>
+                            <td className="col-rank">{i + 1}</td>
+                            <td className="col-code">{r.product_code}</td>
+                            <td className="col-name">{r.name ?? '—'}</td>
+                            <td>
+                                <span className={`cat-pill cat-${groupSlug(r.category)}`}>{r.category}</span>
+                            </td>
+                            <td className="num">{num(r.during_sales)}</td>
+                            <td className="num muted">{num(r.expect_sales)}</td>
+                            <td className="num strong">{num(r.uplift)}</td>
+                            <td className="num muted">{r.ratio === null ? '—' : r.ratio.toFixed(2)}</td>
+                            <td className="muted">{r.flag}</td>
                         </tr>
                     )
                 })}
@@ -83,6 +98,3 @@ export default function ProductTable({ rows }: { rows: TopProductRow[] }) {
         </table>
     )
 }
-
-const th: React.CSSProperties = { padding: '8px 10px', fontWeight: 600, borderBottom: '2px solid #ddd' }
-const td: React.CSSProperties = { padding: '7px 10px' }

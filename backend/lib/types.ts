@@ -37,3 +37,10 @@ export interface YoyRow {
     sales: number
     qty: number
 }
+
+// 基线：节期之前那段普通日子的日均销售额
+export interface BaselineRow {
+    yr: number
+    base: number
+    days: number
+}

@@ -2,6 +2,18 @@ import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
 import Chart from './Chart';
 import type { ComparisonRow } from '../api';
+import '../styles/ComparisonChart.css';
+
+// 三档颜色配一份图例：之前只有颜色没有说明，红色到底表示「高」还是「异常」全靠猜
+const BANDS = [
+    { color: '#d9480f', label: '≥ 1.20', desc: 'well above a normal day' },
+    { color: '#f08c00', label: '1.00 – 1.19', desc: 'above a normal day' },
+    { color: '#adb5bd', label: '< 1.00', desc: 'below a normal day' },
+]
+
+function barColor(idx: number): string {
+    return idx >= 1.2 ? BANDS[0].color : idx >= 1.0 ? BANDS[1].color : BANDS[2].color
+}
 
 export default function ComparisonChart({ rows }: { rows: ComparisonRow[] }) {
     const option = useMemo<EChartsOption>(() => {
@@ -43,7 +55,7 @@ export default function ComparisonChart({ rows }: { rows: ComparisonRow[] }) {
                     type: 'bar',
                     data: sorted.map((r) => r.idx),
                     itemStyle: {
-                        color: (p: any) => (p.value >= 1.2 ? '#d9480f' : p.value >= 1.0 ? '#f08c00' : '#adb5bd'),
+                        color: (p: any) => barColor(p.value),
                     },
                     markLine: {
                         silent: true,
@@ -57,5 +69,18 @@ export default function ComparisonChart({ rows }: { rows: ComparisonRow[] }) {
         }
     }, [rows])
 
-    return <Chart option={option} height={Math.max(240, rows.length * 30)} />
+    return (
+        <div className="comparison">
+            <Chart option={option} height={Math.max(240, rows.length * 30)} />
+            <ul className="index-legend">
+                {BANDS.map((b, i) => (
+                    <li key={b.label} className="index-legend-item">
+                        <span className={`index-legend-swatch band-${i}`} />
+                        <b>{b.label}</b>
+                        <span className="index-legend-desc">{b.desc}</span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    )
 }
