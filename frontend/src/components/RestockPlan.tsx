@@ -75,6 +75,37 @@ const DEFAULT_PARAMS: Params = {
     limit: 100,
 }
 
+const PACK_KEY = 'restock.packOverrides'
+
+/**
+ * 人工填写的箱规存在 localStorage：供应商报价里 2.5% 的 SKU 拿不到箱规，
+ * 而报价历史、采购行描述、单价÷成本三者互相矛盾（一致率 16–44%），不能自动推断。
+ */
+function loadPackOverrides(): Record<string, number> {
+    try {
+        const raw = localStorage.getItem(PACK_KEY)
+        if (!raw) return {}
+        const parsed = JSON.parse(raw) as unknown
+        if (!parsed || typeof parsed !== 'object') return {}
+        const out: Record<string, number> = {}
+        for (const [code, unit] of Object.entries(parsed as Record<string, unknown>)) {
+            const n = Number(unit)
+            if (Number.isInteger(n) && n >= 2 && n <= 240) out[code] = n
+        }
+        return out
+    } catch {
+        return {}
+    }
+}
+
+function savePackOverrides(next: Record<string, number>) {
+    try {
+        localStorage.setItem(PACK_KEY, JSON.stringify(next))
+    } catch {
+        // 隐私模式下 localStorage 可能不可写，静默降级为仅本次会话有效
+    }
+}
+
 export default function RestockPlan() {
     // draft 是界面上正在编辑的值；applied 是真正发起请求的值，点 Inspect 才同步
     const [draft, setDraft] = useState<Params>(DEFAULT_PARAMS)
@@ -82,6 +113,7 @@ export default function RestockPlan() {
     const [nonce, setNonce] = useState(0)
     const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'order_qty', dir: 'desc' })
     const [state, setState] = useState<State>({ rows: [], meta: null, loading: true, error: null })
+    const [overrides, setOverrides] = useState<Record<string, number>>(loadPackOverrides)
 
     const dirty =
         draft.holiday !== applied.holiday ||
@@ -107,6 +139,7 @@ export default function RestockPlan() {
                 applied.limit,
                 sort.key,
                 sort.dir,
+                overrides,
             )
             .then((res) => {
                 if (cancelled) return
@@ -119,7 +152,29 @@ export default function RestockPlan() {
         return () => {
             cancelled = true
         }
-    }, [applied, nonce, sort])
+    }, [applied, nonce, sort, overrides])
+
+    // 提交一条人工箱规：清空则删除覆盖，回落到报价表/按件
+    const commitPack = (code: string, raw: string) => {
+        const text = raw.trim()
+        const next = { ...overrides }
+        if (text === '') {
+            if (!(code in next)) return
+            delete next[code]
+        } else {
+            const n = Number(text)
+            if (!Number.isInteger(n) || n < 2 || n > 240) return
+            if (next[code] === n) return
+            next[code] = n
+        }
+        setOverrides(next)
+        savePackOverrides(next)
+    }
+
+    const resetPacks = () => {
+        setOverrides({})
+        savePackOverrides({})
+    }
 
     const setParams = (next: Params) => setDraft(next)
     const params = draft
@@ -278,7 +333,11 @@ export default function RestockPlan() {
                         <div className="restock-card restock-card--cartons">
                             <div className="restock-card-label">Recommended cartons</div>
                             <div className="restock-card-value">{num(totals.packs, 0)}</div>
-                            <div className="restock-card-sub">{totals.without_pack} SKUs without pack size</div>
+                            <div className="restock-card-sub">
+                                {totals.without_pack} SKUs ordered per unit ({money(totals.no_pack_cost)})
+                                {totals.manual_pack > 0 &&
+                                    ` · ${totals.manual_pack} pack size${totals.manual_pack === 1 ? '' : 's'} typed in`}
+                            </div>
                         </div>
                         <div className="restock-card restock-card--cost">
                             <div className="restock-card-label">Estimated cost</div>
@@ -313,6 +372,16 @@ export default function RestockPlan() {
                             <div className="restock-card-sub">gross demand, stock not deducted</div>
                         </div>
                     </div>
+
+                    {Object.keys(overrides).length > 0 && (
+                        <p className="restock-packs">
+                            {Object.keys(overrides).length} pack size
+                            {Object.keys(overrides).length === 1 ? '' : 's'} typed in and stored in this browser.{' '}
+                            <button type="button" className="restock-link" onClick={resetPacks}>
+                                Reset to the supplier quotes
+                            </button>
+                        </p>
+                    )}
 
                     {backtest && (
                         <div className="restock-backtest">
@@ -467,7 +536,23 @@ export default function RestockPlan() {
                                             ))}
                                             <td className="num">P{r.quantile * 100}</td>
                                             <td className="num"><b>{num(r.order_qty)}</b></td>
-                                            <td className="num">{r.pack_unit ?? '—'}</td>
+                                            <td className="num">
+                                                <input
+                                                    className={r.pack_source === 'manual' ? 'pack-input pack-input--manual' : 'pack-input'}
+                                                    type="number"
+                                                    min={2}
+                                                    max={240}
+                                                    step={1}
+                                                    defaultValue={r.pack_unit ?? ''}
+                                                    placeholder="per unit"
+                                                    aria-label={`Pack size for ${r.product_code}`}
+                                                    title="Set the units per carton. Blank means one unit at a time. Saved in this browser."
+                                                    onBlur={(e) => commitPack(r.product_code, e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                                                    }}
+                                                />
+                                            </td>
                                             <td className="num">{num(r.packs, 2)}</td>
                                             <td className="num">{r.unit_price == null ? '—' : `$${r.unit_price.toFixed(2)}`}</td>
                                             <td className="num">{money(r.cost)}</td>
@@ -478,8 +563,13 @@ export default function RestockPlan() {
                                                 {r.confidence === 'low' && <span className="restock-badge restock-badge-low">low sample</span>}
                                                 {r.outlier && <span className="restock-badge restock-badge-outlier">outlier</span>}
                                                 {!r.pack_unit && (
-                                                    <span className="restock-badge restock-badge-price" title="No reliable pack size, so this line is ordered per unit instead of per carton">
+                                                    <span className="restock-badge restock-badge-price" title="No reliable pack size from the supplier quote, so this line is ordered per unit. Type the units per carton into the pack size cell to fix it.">
                                                         per unit
+                                                    </span>
+                                                )}
+                                                {r.pack_source === 'manual' && (
+                                                    <span className="restock-badge restock-badge-manual" title="Pack size typed in by hand and saved in this browser; it overrides the supplier quote.">
+                                                        manual pack
                                                     </span>
                                                 )}
                                                 {r.price_check === 'unverified' && (

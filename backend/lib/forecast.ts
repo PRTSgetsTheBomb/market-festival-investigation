@@ -13,6 +13,8 @@ export interface ForecastParams {
     limit: number
     sort?: string
     dir?: 'asc' | 'desc'
+    /** 人工填写的箱规，优先于报价表 */
+    packOverrides?: Map<string, number>
 }
 
 export interface HistYear {
@@ -40,6 +42,8 @@ export interface ForecastRow {
     /** 毛利率 = gross_profit ÷ revenue，与 GST 口径无关（分子分母同basis） */
     margin: number | null
     price_check: 'ok' | 'fixed' | 'unverified'
+    /** 箱规来源：quote = 报价表，manual = 人工填写，none = 按件下单 */
+    pack_source: 'quote' | 'manual' | 'none'
     confidence: 'high' | 'low'
     outlier: boolean
     actual_qty: number | null
@@ -513,13 +517,18 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
 
     let belowMin = 0
     let withoutPack = 0
+    let manualPack = 0
+    let noPackCost = 0
     let costKnown = 0
     let costUnverified = 0
     const rows: ForecastRow[] = []
     for (const c of candidates) {
         const pack = packs.get(c.code)
-        const unit = pack?.unit ?? null
-        let price = resolveUnitPrice(pack?.price ?? null, unit, c.info.last_order_price)
+        const override = params.packOverrides?.get(c.code) ?? null
+        // 人工填写的箱规优先：报价表的数据有明显错误（例如箱规 300 而采购历史算出 15）
+        const unit = override ?? pack?.unit ?? null
+        // 覆盖值不参与报价换算，避免把人工输入当成整箱价再除一次
+        let price = resolveUnitPrice(pack?.price ?? null, override ? null : unit, c.info.last_order_price)
         let priceCheck: ForecastRow['price_check'] = 'ok'
 
         // 进货价高于零售价说明这个数字大概率是整箱价，先按箱规折算；折算后仍不合理就标记为不可信
@@ -554,6 +563,9 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
         if (cost != null) costKnown++
         if (priceCheck === 'unverified') costUnverified++
         if (!unit) withoutPack++
+        if (override) manualPack++
+        // 按件下单意味着这一行的箱数/成本精度都不可靠，单独累计金额让缺口可量化
+        if (!unit) noPackCost += cost ?? 0
 
         rows.push({
             product_code: c.code,
@@ -574,6 +586,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             gross_profit: grossProfit,
             margin,
             price_check: priceCheck,
+            pack_source: override ? 'manual' : unit ? 'quote' : 'none',
             confidence: c.hist.length >= 3 ? 'high' : 'low',
             outlier: c.outlier,
             actual_qty: c.actual == null ? null : Math.round(c.actual * 100) / 100,
@@ -692,6 +705,8 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
                 cost_known_skus: costKnown,
                 cost_unverified_skus: costUnverified,
                 without_pack: withoutPack,
+                manual_pack: manualPack,
+                no_pack_cost: Math.round(noPackCost * 100) / 100,
             },
             groups,
             backtest,

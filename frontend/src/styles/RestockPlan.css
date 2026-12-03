@@ -120,6 +120,61 @@
   color: #0f766e;
 }
 
+/* 箱规输入框：空值表示按件下单，人工填过的用强调色标出来 */
+.pack-input {
+  width: 64px;
+  padding: 2px 6px;
+  border: 1px solid #e0e0e0;
+  border-radius: 4px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: #333;
+  background: #fff;
+}
+
+.pack-input::placeholder {
+  color: #aaa;
+  font-size: 11px;
+}
+
+.pack-input:hover {
+  border-color: #c4c4c4;
+}
+
+.pack-input:focus {
+  outline: none;
+  border-color: #0f766e;
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.15);
+}
+
+.pack-input--manual {
+  border-color: #0f766e;
+  background: #f4fbf8;
+  font-weight: 600;
+}
+
+.restock-badge-manual {
+  background: #e6f5f1;
+  color: #0f766e;
+}
+
+.restock-packs {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #666;
+}
+
+.restock-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #0f766e;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .restock-card--up {
   border-color: #d7f0db;
   border-left: 4px solid #16a34a;

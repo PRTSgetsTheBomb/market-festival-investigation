@@ -69,6 +69,7 @@ export interface ForecastRow {
     gross_profit: number | null
     margin: number | null
     price_check: 'ok' | 'fixed' | 'unverified'
+    pack_source: 'quote' | 'manual' | 'none'
     confidence: 'high' | 'low'
     outlier: boolean
     actual_qty: number | null
@@ -122,6 +123,8 @@ export interface ForecastMeta {
         cost_known_skus: number
         cost_unverified_skus: number
         without_pack: number
+        manual_pack: number
+        no_pack_cost: number
     }
     profit_basis?: string
     groups?: ForecastGroup[]
@@ -209,8 +212,14 @@ export const api = {
         limit = 100,
         sort = 'order_qty',
         dir: 'asc' | 'desc' = 'desc',
-    ) =>
-        get<ForecastRow>('/forecast', {
+        packOverrides?: Record<string, number>,
+    ) => {
+        const pack = packOverrides
+            ? Object.entries(packOverrides)
+                  .map(([code, unit]) => `${code}:${unit}`)
+                  .join(',')
+            : undefined
+        return get<ForecastRow>('/forecast', {
             holiday,
             target_yr: targetYr,
             growth,
@@ -218,5 +227,7 @@ export const api = {
             limit,
             sort,
             dir,
-        }),
+            pack: pack || undefined,
+        })
+    },
 }

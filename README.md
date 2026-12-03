@@ -63,11 +63,13 @@ DB_NAME=prod_20261023
 | `GET /api/baseline` | `holiday` 必填，`biz_group` 选填 | 节期之前 28 天的日均销售额 `base`（已剔除其他节日的 during 日），只用来画参考虚线 |
 | `GET /api/comparison` | `holiday` 必填，`yr` 选填 | 各业务组的星期对齐指数 `idx`（1.00 为常态） |
 | `GET /api/top-products` | `holiday` 必填，`yr` 选填（默认 2024），`limit` 选填（1–100，默认 20） | 按 `uplift` 降序的爆款商品，`category` 经 `c_category_map` 映射成与 Category index 同一套 `biz_group` |
+| `GET /api/forecast` | `holiday`、`target_yr` 必填；`growth`、`min_amount`、`limit`、`sort`、`dir` 选填；`pack` 选填（人工箱规，`code:unit,code:unit`，最多 200 条） | 按节日预测备货量、成本与毛利。`pack` 优先于供应商报价，用于报价缺失或明显错误的 SKU |
 
 参数白名单，不在表内直接 400：
 
 - `holiday`：Easter、Zhongqiu、Lunar New Year、Christmas & New Year、AFL Grand Final、Duanwu、Yuanxiao、Australia Day、Anzac Day、Melbourne Cup、Mothers Day
 - `biz_group`：Asian Grocery、Baby、Bakery & Festive、Fresh & Frozen、Health & Supplements、Household、In-store Food & Wholesale、Manual Price、Personal Care、Snacks Drinks Liquor
+- `pack`：`商品编码:每箱件数`，件数须为 2–240 的整数；为空表示该 SKU 按件下单
 - `yr`：2023 – 2026
 
 冒烟测试（含负例）：

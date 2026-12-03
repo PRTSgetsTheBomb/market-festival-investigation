@@ -80,6 +80,37 @@ export function readLimit(v: string | null, def = 20, max = 100): number {
     return n
 }
 
+/**
+ * 人工填写的箱规覆盖：`code:unit,code:unit`。
+ * 报价表里的箱规有 2.5% 不可用，且与采购历史、QtyDescription 互相矛盾（一致率 16–44%），
+ * 所以不做任何推测，只接受人工输入。上限 200 条，避免 URL 过长。
+ */
+export const PACK_OVERRIDE_MAX = 200
+
+export function readPackOverrides(v: string | null): Map<string, number> {
+    const out = new Map<string, number>()
+    if (!v) return out
+    const pairs = v.split(',')
+    if (pairs.length > PACK_OVERRIDE_MAX) {
+        throw new HttpError(400, `too many pack overrides (max ${PACK_OVERRIDE_MAX})`)
+    }
+    for (const pair of pairs) {
+        const [code, unit, ...rest] = pair.split(':')
+        if (!code || !unit || rest.length > 0) {
+            throw new HttpError(400, `bad pack override: ${pair}`)
+        }
+        if (!/^[A-Za-z0-9_-]{1,20}$/.test(code)) {
+            throw new HttpError(400, `bad product code: ${code}`)
+        }
+        const n = Number(unit)
+        if (!Number.isInteger(n) || n < 2 || n > 240) {
+            throw new HttpError(400, `pack size must be 2...240 for ${code}`)
+        }
+        out.set(code, n)
+    }
+    return out
+}
+
 // 备货目标年份：允许超出历史年份，以便预测下一年
 const TARGET_YEARS = [2024, 2025, 2026, 2027, 2028] as const
 export function readTargetYear(v: string | null, def = 2027): number {
