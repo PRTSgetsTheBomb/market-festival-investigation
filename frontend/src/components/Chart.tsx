@@ -4,9 +4,11 @@ import * as echarts from 'echarts';
 interface Props {
     option: echarts.EChartsOption
     height?: number
+    /** 给读屏用的一句话描述，canvas 本身没有可读内容 */
+    label: string
 }
 
-export default function Chart({ option, height = 360 }: Props) {
+export default function Chart({ option, height = 360, label }: Props) {
     const box = useRef<HTMLDivElement>(null)
     const inst = useRef<echarts.ECharts | null>(null)
 
@@ -31,5 +33,12 @@ export default function Chart({ option, height = 360 }: Props) {
         inst.current?.setOption(option, true)
     }, [option])
 
-    return <div ref={box} style={{ width: '100%', height }}></div>
+    return (
+        <div
+            ref={box}
+            role='img'
+            aria-label={label}
+            style={{ width: '100%', height }}
+        ></div>
+    )
 }

@@ -74,6 +74,14 @@ function holidayYear(d: string, dayOffset: number): number {
   return start.getFullYear()
 }
 
+// 页签定义；顺序即方向键的移动顺序
+const TABS = [
+  { id: 'analysis', label: 'Analysis' },
+  { id: 'restock', label: 'Restock plan' },
+] as const
+
+type TabId = (typeof TABS)[number]['id']
+
 export default function App() {
   // 全页共用一套上下文：
   //   holiday  → 四张图共用（页面在讲同一个节日）
@@ -83,7 +91,22 @@ export default function App() {
   const [holiday, setHoliday] = useState('Easter')
   const [bizGroup, setBizGroup] = useState('') // Store total
   const [yr, setYr] = useState(2024)
-  const [tab, setTab] = useState<'analysis' | 'restock'>('analysis')
+  const [tab, setTab] = useState<TabId>('analysis')
+
+  // ARIA tabs：左右方向键（Home / End）在页签间移动，并把焦点带过去
+  const onTabKey = (e: React.KeyboardEvent<HTMLButtonElement>, id: TabId) => {
+    const i = TABS.findIndex((t) => t.id === id)
+    let next: number | null = null
+    if (e.key === 'ArrowRight') next = (i + 1) % TABS.length
+    else if (e.key === 'ArrowLeft') next = (i - 1 + TABS.length) % TABS.length
+    else if (e.key === 'Home') next = 0
+    else if (e.key === 'End') next = TABS.length - 1
+    if (next == null) return
+    e.preventDefault()
+    const target = TABS[next]
+    setTab(target.id)
+    document.getElementById(`tab-${target.id}`)?.focus()
+  }
 
   const yoy = useApiData<YoyRow>(
     () => api.yoy(holiday, bizGroup || undefined),
@@ -130,25 +153,32 @@ export default function App() {
         snapshot: 2022-12-01 - 2026-10-22 · index 1.00 = a normal day of that weekday
       </p>
 
-      <div className='tabs'>
-        <button
-          className={tab === 'analysis' ? 'tab tab-active' : 'tab'}
-          onClick={() => setTab('analysis')}
-        >
-          Analysis
-        </button>
-        <button
-          className={tab === 'restock' ? 'tab tab-active' : 'tab'}
-          onClick={() => setTab('restock')}
-        >
-          Restock plan
-        </button>
+      <div className='tabs' role='tablist' aria-label='Views'>
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type='button'
+            role='tab'
+            id={`tab-${t.id}`}
+            aria-selected={tab === t.id}
+            aria-controls={`panel-${t.id}`}
+            // 只有当前 tab 在 Tab 序列里，切换靠方向键 —— 这是 ARIA tabs 的标准模式
+            tabIndex={tab === t.id ? 0 : -1}
+            className={tab === t.id ? 'tab tab-active' : 'tab'}
+            onClick={() => setTab(t.id)}
+            onKeyDown={(e) => onTabKey(e, t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
       {tab === 'restock' ? (
-        <RestockPlan />
+        <div role='tabpanel' id='panel-restock' aria-labelledby='tab-restock'>
+          <RestockPlan />
+        </div>
       ) : (
-        <>
+        <div role='tabpanel' id='panel-analysis' aria-labelledby='tab-analysis'>
           <TopBar
             holiday={holiday}
             bizGroup={bizGroup}
@@ -205,26 +235,28 @@ export default function App() {
               <p className='section-hint'>
                 every day of the {yr} window · {bizGroup || 'store total'}
               </p>
-              {windowRows.length === 0
-                ? (
-                  <YearFallback
-                    text={`No ${yr} data for ${holiday}: the window falls outside the snapshot (2022-12-01 – 2026-10-22).`}
-                    years={availableYears}
-                    current={yr}
-                    onPick={setYr}
-                  />
-                )
-                : (
-                  <TrendChart
-                    rows={windowRows}
-                    mode="window"
-                    yr={yr}
-                    offsets={offsets}
-                    duringOffsets={duringOffsets}
-                    baselines={baselines.data}
-                    years={availableYears}
-                  />
-                )}
+              {!loading && (
+                windowRows.length === 0
+                  ? (
+                    <YearFallback
+                      text={`No ${yr} data for ${holiday}: the window falls outside the snapshot (2022-12-01 – 2026-10-22).`}
+                      years={availableYears}
+                      current={yr}
+                      onPick={setYr}
+                    />
+                  )
+                  : (
+                    <TrendChart
+                      rows={windowRows}
+                      mode="window"
+                      yr={yr}
+                      offsets={offsets}
+                      duringOffsets={duringOffsets}
+                      baselines={baselines.data}
+                      years={availableYears}
+                    />
+                  )
+              )}
             </section>
 
             <section className='section'>
@@ -238,16 +270,18 @@ export default function App() {
               <p className='section-hint'>
                 holiday sales ÷ normal day of the same weekday, per category
               </p>
-              {comparison.data.length === 0
-                ? (
-                  <YearFallback
-                    text={`No ${yr} category data for ${holiday}.`}
-                    years={availableYears}
-                    current={yr}
-                    onPick={setYr}
-                  />
-                )
-                : <ComparisonChart rows={comparison.data} />}
+              {!loading && (
+                comparison.data.length === 0
+                  ? (
+                    <YearFallback
+                      text={`No ${yr} category data for ${holiday}.`}
+                      years={availableYears}
+                      current={yr}
+                      onPick={setYr}
+                    />
+                  )
+                  : <ComparisonChart rows={comparison.data} />
+              )}
             </section>
 
             <section className='section'>
@@ -259,19 +293,21 @@ export default function App() {
                 </div>
               </div>
               <p className='section-hint'>ranked by extra sales against the normal weekdays</p>
-              {products.data.length === 0
-                ? (
-                  <YearFallback
-                    text={`No ${yr} product list for ${holiday}.`}
-                    years={availableYears}
-                    current={yr}
-                    onPick={setYr}
-                  />
-                )
-                : <ProductTable rows={products.data} />}
+              {!loading && (
+                products.data.length === 0
+                  ? (
+                    <YearFallback
+                      text={`No ${yr} product list for ${holiday}.`}
+                      years={availableYears}
+                      current={yr}
+                      onPick={setYr}
+                    />
+                  )
+                  : <ProductTable rows={products.data} />
+              )}
             </section>
           </div>
-        </>
+        </div>
       )}
     </main>
   )

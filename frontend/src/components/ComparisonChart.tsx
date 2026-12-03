@@ -71,7 +71,11 @@ export default function ComparisonChart({ rows }: { rows: ComparisonRow[] }) {
 
     return (
         <div className="comparison">
-            <Chart option={option} height={Math.max(240, rows.length * 30)} />
+            <Chart
+                option={option}
+                height={Math.max(240, rows.length * 30)}
+                label={`Category index: holiday sales divided by a normal day of the same weekday, for ${rows.length} business groups. 1.00 is a normal day.`}
+            />
             <ul className="index-legend">
                 {BANDS.map((b, i) => (
                     <li key={b.label} className="index-legend-item">

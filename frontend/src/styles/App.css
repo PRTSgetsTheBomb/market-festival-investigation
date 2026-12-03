@@ -1,8 +1,13 @@
 .app {
-  max-width: 1100px;
+  /* 图表 grid 是 left 88 / right 24 的固定边距，宽度放大不会破坏对齐；
+     之前的 1100px 在宽屏上会白掉三分之一屏 */
+  max-width: 1440px;
   margin: 0 auto;
   padding: 24px;
   font-family: system-ui, sans-serif;
+  /* .tip 的伪元素提示框用 max-content 定位，靠右的触发器会把它推出视口、
+     给整页加上横向滚动条。clip 不产生滚动容器，sticky 表头不受影响 */
+  overflow-x: clip;
 }
 
 .title {
@@ -193,7 +198,19 @@
   visibility: visible;
 }
 
-.tabs {  display: flex;
+/* 靠页面右边缘的触发器：提示框改为右边对齐，否则会被 .app 的 clip 切掉 */
+.tip--end::after {
+  left: auto;
+  right: 0;
+}
+
+.tip--end::before {
+  left: auto;
+  right: 14px;
+}
+
+.tabs {
+  display: flex;
   gap: 8px;
   margin-top: 20px;
   border-bottom: 1px solid #e5e5e5;

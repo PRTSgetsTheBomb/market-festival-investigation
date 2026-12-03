@@ -31,7 +31,8 @@ const groupSlug = (group: string) => group.toLowerCase().replace(/[^a-z]+/g, '-'
 function Head({ tip, right, children }: { tip: string; right?: boolean; children: string }) {
     return (
         <th className={right ? 'num' : undefined}>
-            <span className="tip" data-tip={tip} tabIndex={0}>{children}</span>
+            {/* 右对齐的列靠近页面右边缘，提示框也要右对齐，否则会被裁掉 */}
+            <span className={right ? 'tip tip--end' : 'tip'} data-tip={tip} tabIndex={0}>{children}</span>
         </th>
     )
 }

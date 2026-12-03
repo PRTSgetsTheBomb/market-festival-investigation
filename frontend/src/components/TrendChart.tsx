@@ -16,7 +16,12 @@ export default function TrendChart(props: Props) {
             : yoyOption(props.rows, props.offsets, props.duringOffsets, props.baselines)
     }, [props])
 
-    return <Chart option={option} height={360} />
+    const label =
+        props.mode === 'window'
+            ? `Daily sales for ${props.yr}, covering day ${props.offsets[0]} to day ${props.offsets[props.offsets.length - 1]} relative to the holiday. The dashed line is a normal day outside the window.`
+            : `Year-over-year daily sales, one line per year (${props.years.join(', ')}), plotted by days from the holiday. Each dashed line is that year's normal day.`
+
+    return <Chart option={option} height={360} label={label} />
 }
 
 const num = (v: number | null | undefined) =>
