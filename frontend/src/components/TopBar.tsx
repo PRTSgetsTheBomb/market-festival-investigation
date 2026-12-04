@@ -19,7 +19,7 @@ export default function TopBar({
     onYear,
 }: Props) {
     return (
-        <div className="div">
+        <div className="topbar">
             <label className="label">
                 <span className="tip" data-tip="Choose the holiday you want to look at." tabIndex={0}>
                     Holiday

@@ -3,7 +3,14 @@ import type { EChartsOption } from 'echarts';
 import Chart from './Chart';
 import type { BaselineRow, TrendRow, YoyRow } from '../api';
 
-type Base = { offsets: number[]; duringOffsets: number[]; baselines: BaselineRow[]; years: number[] }
+type Base = {
+    offsets: number[]
+    duringOffsets: number[]
+    baselines: BaselineRow[]
+    years: number[]
+    /** yoy 模式点某条线时回传年份；逐日图只有一条线，不接点击 */
+    onPickYear?: (yr: number) => void
+}
 
 type Props =
     | (Base & { rows: YoyRow[]; mode?: 'yoy' })
@@ -21,7 +28,16 @@ export default function TrendChart(props: Props) {
             ? `Daily sales for ${props.yr}, covering day ${props.offsets[0]} to day ${props.offsets[props.offsets.length - 1]} relative to the holiday. The dashed line is a normal day outside the window.`
             : `Year-over-year daily sales, one line per year (${props.years.join(', ')}), plotted by days from the holiday. Each dashed line is that year's normal day.`
 
-    return <Chart option={option} height={360} label={label} />
+    // 折线图的一条线就是一个系列，seriesName 是年份；逐日图只有一条线，不挂点击
+    const onPickLine =
+        props.mode === 'window'
+            ? undefined
+            : (name: string) => {
+                const yr = Number(name)
+                if (Number.isInteger(yr)) props.onPickYear?.(yr)
+            }
+
+    return <Chart option={option} height={360} label={label} onClick={onPickLine} />
 }
 
 const num = (v: number | null | undefined) =>
@@ -244,6 +260,8 @@ function yoyOption(
                     symbol,
                     symbolSize: 6,
                     z: 3,
+                    // 整条折线都能点，不然只有 6px 的数据点能命中，实际点不中
+                    triggerLineEvent: true,
                     itemStyle: { color },
                     lineStyle: { color, width: 2 },
                     data: offsets.map((o) => rowOf.get(`${y}:${o}`)?.sales ?? null),

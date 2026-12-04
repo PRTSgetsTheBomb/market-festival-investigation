@@ -1,9 +1,18 @@
-.div {
+/* 四个区块共用同一组筛选，所以只留顶部这一处，并固定在视口顶端：
+   往下翻到 Top products 时不用再滚回去改条件。
+   负边距 + 同值内边距让底色铺满 .app 的 24px 内边距，内容往下滚不会从两侧漏出来。 */
+.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
     display: flex;
     gap: 16px;
     flex-wrap: wrap;
     align-items: flex-end;
-    margin-top: 16px;
+    margin: 16px -24px 0;
+    padding: 12px 24px;
+    background: #fff;
+    border-bottom: 1px solid #ececec;
 }
 
 .label {
@@ -15,4 +24,23 @@
 .select {
     margin-top: 4px;
     padding: 6px 8px;
+}
+
+/* 工具栏贴在视口顶端，提示框默认往上弹会被顶出屏幕，改成往下弹 */
+.topbar .tip::after {
+    top: calc(100% + 10px);
+    bottom: auto;
+    transform: translateY(-4px);
+}
+
+.topbar .tip::before {
+    top: calc(100% + 4px);
+    bottom: auto;
+    border-top-color: transparent;
+    border-bottom-color: #23252b;
+}
+
+.topbar .tip:hover::after,
+.topbar .tip:focus-visible::after {
+    transform: translateY(0);
 }

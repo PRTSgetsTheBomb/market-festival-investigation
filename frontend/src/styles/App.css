@@ -239,3 +239,35 @@
   margin-bottom: -1px;
 }
 
+.filter-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0 4px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 999px;
+  background: #f6f8fa;
+  font-size: 12px;
+}
+
+.chip button {
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: #666;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0;
+}
+
+.chip button:hover {
+  color: #d9480f;
+}
+

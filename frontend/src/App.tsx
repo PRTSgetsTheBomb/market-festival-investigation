@@ -9,9 +9,6 @@ import {
   type YoyRow,
 } from './api'
 import TopBar from './components/TopBar'
-import HolidaySelect from './components/HolidaySelect'
-import CategorySelect from './components/CategorySelect'
-import YearSelect from './components/YearSelect'
 import TrendChart from './components/TrendChart'
 import ComparisonChart from './components/ComparisonChart'
 import ProductTable from './components/ProductTable'
@@ -208,6 +205,36 @@ export default function App() {
             onYear={setYr}
           />
 
+          {/* 图上点一下会改这些筛选，给一条可撤销的痕迹，免得不知道自己点歪了 */}
+          {(holiday !== 'Easter' || bizGroup !== '' || yr !== 2024) && (
+            <div className='filter-chips' aria-label='Active filters'>
+              {holiday !== 'Easter' && (
+                <span className='chip'>
+                  Holiday: {holiday}
+                  <button type='button' onClick={() => setHoliday('Easter')} aria-label='Clear the holiday filter'>
+                    ×
+                  </button>
+                </span>
+              )}
+              {bizGroup !== '' && (
+                <span className='chip'>
+                  Category: {bizGroup}
+                  <button type='button' onClick={() => setBizGroup('')} aria-label='Clear the category filter'>
+                    ×
+                  </button>
+                </span>
+              )}
+              {yr !== 2024 && (
+                <span className='chip'>
+                  Year: {yr}
+                  <button type='button' onClick={() => setYr(2024)} aria-label='Clear the year filter'>
+                    ×
+                  </button>
+                </span>
+              )}
+            </div>
+          )}
+
           <HolidayNote holiday={holiday} />
 
           {error && (
@@ -226,13 +253,9 @@ export default function App() {
             <section className='section'>
               <div className='section-header'>
                 <h2>Year over year - {holiday}</h2>
-                <div className='section-controls'>
-                  <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
-                  <CategorySelect bizGroup={bizGroup} onBizGroup={setBizGroup} />
-                </div>
               </div>
               <p className='section-hint'>
-                one line per year, aligned on the holiday · dashed = a normal day outside the window
+                one line per year, aligned on the holiday · dashed = a normal day outside the window · click a line to show that year below
               </p>
               <TrendChart
                 rows={yoy.data}
@@ -240,17 +263,13 @@ export default function App() {
                 duringOffsets={duringOffsets}
                 baselines={baselines.data}
                 years={availableYears}
+                onPickYear={setYr}
               />
             </section>
 
             <section className='section'>
               <div className='section-header'>
                 <h2>Daily Series - {holiday} {yr}</h2>
-                <div className='section-controls'>
-                  <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
-                  <CategorySelect bizGroup={bizGroup} onBizGroup={setBizGroup} />
-                  <YearSelect yr={yr} onYear={setYr} />
-                </div>
               </div>
               <p className='section-hint'>
                 every day of the {yr} window · {bizGroup || 'store total'}
@@ -282,13 +301,9 @@ export default function App() {
             <section className='section'>
               <div className='section-header'>
                 <h2>Category index - {holiday} {yr}</h2>
-                <div className='section-controls'>
-                  <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
-                  <YearSelect yr={yr} onYear={setYr} />
-                </div>
               </div>
               <p className='section-hint'>
-                holiday sales ÷ normal day of the same weekday, per category
+                holiday sales ÷ normal day of the same weekday, per category · click a bar to switch the charts above to that category
               </p>
               {!loading && (
                 comparison.data.length === 0
@@ -300,17 +315,13 @@ export default function App() {
                       onPick={setYr}
                     />
                   )
-                  : <ComparisonChart rows={comparison.data} />
+                  : <ComparisonChart rows={comparison.data} onPick={setBizGroup} />
               )}
             </section>
 
             <section className='section'>
               <div className='section-header'>
                 <h2>Top products - {holiday} {yr}</h2>
-                <div className='section-controls'>
-                  <HolidaySelect holiday={holiday} onHoliday={setHoliday} />
-                  <YearSelect yr={yr} onYear={setYr} />
-                </div>
               </div>
               <p className='section-hint'>ranked by extra sales against the normal weekdays</p>
               {!loading && (

@@ -11,11 +11,17 @@ const BANDS = [
     { color: '#adb5bd', label: '< 1.00', desc: 'below a normal day' },
 ]
 
+interface Props {
+    rows: ComparisonRow[]
+    /** 点柱子时回传品类名，由上层把 Category 下拉切过去 */
+    onPick?: (bizGroup: string) => void
+}
+
 function barColor(idx: number): string {
     return idx >= 1.2 ? BANDS[0].color : idx >= 1.0 ? BANDS[1].color : BANDS[2].color
 }
 
-export default function ComparisonChart({ rows }: { rows: ComparisonRow[] }) {
+export default function ComparisonChart({ rows, onPick }: Props) {
     const option = useMemo<EChartsOption>(() => {
         // 升序：ECharts 将第一个类别绘制在底部
         const sorted = [...rows].sort((a, b) => a.idx - b.idx)
@@ -75,6 +81,7 @@ export default function ComparisonChart({ rows }: { rows: ComparisonRow[] }) {
                 option={option}
                 height={Math.max(240, rows.length * 30)}
                 label={`Category index: holiday sales divided by a normal day of the same weekday, for ${rows.length} business groups. 1.00 is a normal day.`}
+                onClick={onPick}
             />
             <ul className="index-legend">
                 {BANDS.map((b, i) => (
