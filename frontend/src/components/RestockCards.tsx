@@ -1,0 +1,195 @@
+import { useState } from 'react'
+import type { ForecastGroup, ForecastRow } from '../api'
+import { money, num } from '../format'
+import '../styles/RestockCards.css'
+
+/**
+ * 产品图片存在门店的 POS 机（product.ImageLoadPath = /images/<guid>_blob），
+ * 数据库里只有路径、没有文件。配上 VITE_IMAGE_BASE 就能显示真图，
+ * 没配或者加载失败时退回到品类色块 + 首字母，版式不会塌。
+ */
+const IMAGE_BASE = ((import.meta.env.VITE_IMAGE_BASE as string | undefined) ?? '').replace(/\/+$/, '')
+
+/** 品类配色：同一个业务组在所有卡片、分区标题里是同一个色 */
+const GROUP_SLUG: Record<string, string> = {
+    'Asian Grocery': 'asian-grocery',
+    'Baby': 'baby',
+    'Bakery & Festive': 'bakery',
+    'Fresh & Frozen': 'fresh',
+    'Health & Supplements': 'health',
+    'Household': 'household',
+    'In-store Food & Wholesale': 'wholesale',
+    'Manual Price': 'manual',
+    'Personal Care': 'care',
+    'Snacks Drinks Liquor': 'snacks',
+}
+
+const slug = (bizGroup: string) => GROUP_SLUG[bizGroup] ?? 'other'
+
+/** POS 的品类名带序号前缀（09.LIQUOR），卡片上只留可读部分 */
+const cleanCategory = (c: string | null) => (c ? c.replace(/^\d+\s*\.\s*/, '').trim() || c : null)
+
+function Thumb({ row }: { row: ForecastRow }) {
+    const [broken, setBroken] = useState(false)
+    const src = IMAGE_BASE && row.image ? `${IMAGE_BASE}${row.image}` : null
+    const initial = (row.name ?? row.product_code).trim().charAt(0).toUpperCase()
+    return (
+        <div className={`sku-thumb sku-thumb--${slug(row.biz_group)}`}>
+            {src && !broken ? (
+                <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} />
+            ) : (
+                <span aria-hidden="true">{initial}</span>
+            )}
+        </div>
+    )
+}
+
+function Flags({ row, historyYears }: { row: ForecastRow; historyYears: number }) {
+    return (
+        <>
+            {row.pack_source === 'none' && (
+                <span className="sku-chip sku-chip--warn" title="No reliable pack size from the supplier quote, so this line is ordered per unit.">
+                    per unit
+                </span>
+            )}
+            {/* 两年历史时每个 SKU 都"样本不足"，只有真的比同批次更少才值得标出来 */}
+            {row.confidence === 'low' && row.hist.length < historyYears && (
+                <span className="sku-chip" title="Fewer past years than the rest of this list, so the forecast is weaker.">
+                    low sample
+                </span>
+            )}
+            {row.outlier && (
+                <span className="sku-chip" title="One past year is far above the others; the median ignores it.">
+                    outlier
+                </span>
+            )}
+            {row.price_check === 'unverified' && (
+                <span className="sku-chip sku-chip--warn" title="The purchase price is above retail even after dividing by the pack size, so the cost is left out of the total.">
+                    check price
+                </span>
+            )}
+        </>
+    )
+}
+
+interface Props {
+    rows: ForecastRow[]
+    /** 本次预测可用的历史年数，用来判断某个 SKU 是不是"比同批次样本更少" */
+    historyYears: number
+    /** 全量分类小计（不受 Products 上限影响），用来标出卡片墙只显示了其中一部分 */
+    groups: ForecastGroup[]
+    /** 当前排序的说明，写进提示行 */
+    sortLabel: string
+    onSwitchToTable: () => void
+}
+
+export default function RestockCards({ rows, historyYears, groups, sortLabel, onSwitchToTable }: Props) {
+    if (rows.length === 0) {
+        return <p className="restock-empty">No SKU matches these filters — try lowering the minimum amount.</p>
+    }
+
+    // 卡片和分区的顺序都直接沿用接口返回的顺序：接口已经按同一个键在全量候选里排过并取了 Top-N。
+    // 在这里再排一次，等于先拿旧数据"预览"一遍新的排序，等响应回来再整体变一次 —— 看起来就是渲染了两次。
+    const totalByGroup = new Map(groups.map((g) => [g.biz_group, g]))
+    const byGroup = new Map<string, ForecastRow[]>()
+    for (const r of rows) {
+        const list = byGroup.get(r.biz_group)
+        if (list) list.push(r)
+        else byGroup.set(r.biz_group, [r])
+    }
+    const sections = [...byGroup.entries()].map(([group, list]) => ({
+        group,
+        list,
+        cost: list.reduce((s, r) => s + (r.cost ?? 0), 0),
+        units: list.reduce((s, r) => s + r.order_qty, 0),
+    }))
+
+    return (
+        <div className="sku-board">
+            <p className="sku-board-hint">
+                {sortLabel} first, grouped by category.{' '}
+                <button type="button" className="restock-link" onClick={onSwitchToTable}>
+                    Open the table
+                </button>{' '}
+                for pack sizes, shelf prices and column sorting.
+            </p>
+
+            {sections.map(({ group, list, cost, units }) => {
+                const all = totalByGroup.get(group)
+                const capped = all != null && list.length < all.skus
+                return (
+                    <section key={group} className={`sku-group sku-group--${slug(group)}`}>
+                        <header className="sku-group-head">
+                            <h4 className="sku-group-title">
+                                <span className="sku-group-dot" aria-hidden="true" />
+                                {group}
+                            </h4>
+                            <span className="sku-group-meta">
+                                {capped
+                                    ? `${list.length} of ${all.skus} · ${money(cost)} of ${money(all.cost)}`
+                                    : `${list.length} · ${num(units)} units · ${money(cost)}`}
+                            </span>
+                        </header>
+
+                    <div className="sku-grid">
+                        {list.map((r) => (
+                            <article key={r.product_code} className="sku-card">
+                                <div className="sku-card-head">
+                                    <Thumb row={r} />
+                                    <div className="sku-card-title">
+                                        <h5 title={r.name ?? r.product_code}>{r.name ?? r.product_code}</h5>
+                                        <p>
+                                            {r.product_code}
+                                            {cleanCategory(r.category) ? ` · ${cleanCategory(r.category)}` : ''}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <dl className="sku-card-figures">
+                                    <div className="sku-figure">
+                                        <dd>{num(r.order_qty)}</dd>
+                                        <dt>units</dt>
+                                    </div>
+                                    <div className="sku-figure">
+                                        <dd>{r.packs == null ? '—' : num(r.packs, r.packs < 10 ? 1 : 0)}</dd>
+                                        <dt>cartons</dt>
+                                    </div>
+                                    <div className="sku-figure sku-figure--money">
+                                        <dd>{money(r.cost)}</dd>
+                                        <dt>cost</dt>
+                                    </div>
+                                </dl>
+
+                                <p className="sku-card-money">
+                                    {r.margin == null ? 'no shelf price' : `${Math.round(r.margin * 100)}% margin`}
+                                    {r.gross_profit != null && ` · ${money(r.gross_profit)} profit`}
+                                </p>
+
+                                <p className="sku-card-hist">
+                                    {r.hist.length === 0
+                                        ? 'not sold in this window before'
+                                        : r.hist.map((h, i) => (
+                                            <span key={h.yr}>
+                                                {i > 0 && ' · '}
+                                                {h.yr} <b>{num(h.qty)}</b>
+                                            </span>
+                                        ))}
+                                </p>
+
+                                <p className="sku-card-flags">
+                                    <Flags row={r} historyYears={historyYears} />
+                                    {r.pack_source === 'manual' && r.pack_unit && (
+                                        <span className="sku-chip sku-chip--ok" title="Pack size entered by hand and saved to the database.">
+                                            {r.pack_unit}/carton · manual
+                                        </span>
+                                    )}
+                                </p>
+                            </article>
+                        ))}
+                    </div>
+                </section>
+                )
+            })}
+        </div>
+    )
+}

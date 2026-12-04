@@ -82,6 +82,18 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]['id']
 
+const TAB_KEY = 'app.tab'
+
+// 刷新后回到原来那个页签（否则一刷新就跳回 Analysis，看起来就像"回到顶部"）
+function readTab(): TabId {
+  try {
+    const saved = sessionStorage.getItem(TAB_KEY)
+    return TABS.some((t) => t.id === saved) ? (saved as TabId) : 'analysis'
+  } catch {
+    return 'analysis'
+  }
+}
+
 export default function App() {
   // 全页共用一套上下文：
   //   holiday  → 四张图共用（页面在讲同一个节日）
@@ -91,7 +103,15 @@ export default function App() {
   const [holiday, setHoliday] = useState('Easter')
   const [bizGroup, setBizGroup] = useState('') // Store total
   const [yr, setYr] = useState(2024)
-  const [tab, setTab] = useState<TabId>('analysis')
+  const [tab, setTab] = useState<TabId>(readTab)
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(TAB_KEY, tab)
+    } catch {
+      // 隐私模式下可能不可写，忽略
+    }
+  }, [tab])
 
   // ARIA tabs：左右方向键（Home / End）在页签间移动，并把焦点带过去
   const onTabKey = (e: React.KeyboardEvent<HTMLButtonElement>, id: TabId) => {

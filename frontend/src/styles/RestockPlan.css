@@ -34,6 +34,45 @@
   color: #666;
 }
 
+/* 保留旧结果重取时的小提示：固定浮在右下角，不参与布局，滚动位置一点都不会动 */
+.restock-refreshing {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 40;
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #ffffff;
+  font-size: 12px;
+  box-shadow: 0 6px 16px rgba(15, 118, 110, 0.28);
+}
+
+.restock-refreshing::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: restock-pulse 1s ease-in-out infinite;
+  vertical-align: middle;
+}
+
+@keyframes restock-pulse {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .restock-refreshing::before {
+    animation: none;
+    opacity: 1;
+  }
+}
+
 .restock-window b {
   color: #333;
 }
@@ -165,6 +204,10 @@
   color: #666;
 }
 
+.restock-packs--error {
+  color: #b42318;
+}
+
 .restock-link {
   padding: 0;
   border: none;
@@ -273,6 +316,113 @@
 
 .restock-section-title {  margin: 28px 0 8px;
   font-size: 15px;
+}
+
+/* 明细区的标题行：左边标题，右边排序 + 视图切换 */
+.restock-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 28px 0 8px;
+}
+
+.restock-detail-head .restock-section-title {
+  margin: 0;
+}
+
+.restock-toolbar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+/* 排序：一个下拉 + 一个方向按钮，跟视图切换排在一起 */
+.restock-sortfield {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.restock-sortlabel {
+  font-size: 12px;
+  color: #57606a;
+}
+
+.restock-sortfield select {
+  padding: 3px 6px;
+  border: 1px solid #d8dee4;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #1f2328;
+  font: inherit;
+  font-size: 12px;
+}
+
+.restock-dirbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid #d8dee4;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #57606a;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.restock-dirbtn:hover {
+  background: #f6f8fa;
+}
+
+.restock-dirbtn:focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: 1px;
+}
+
+/* 卡片 / 表格切换：不抢主标题的视觉重量 */
+.restock-viewtoggle {
+  display: inline-flex;
+  border: 1px solid #d8dee4;
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.restock-viewbtn {
+  padding: 3px 12px;
+  border: none;
+  background: #ffffff;
+  color: #57606a;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.restock-viewbtn + .restock-viewbtn {
+  border-left: 1px solid #d8dee4;
+}
+
+.restock-viewbtn:hover {
+  background: #f6f8fa;
+}
+
+.restock-viewbtn.is-active {
+  background: #0f766e;
+  color: #ffffff;
+}
+
+.restock-viewbtn:focus-visible {
+  outline: 2px solid #0f766e;
+  outline-offset: -2px;
 }
 
 .restock-table {

@@ -70,6 +70,8 @@ export interface ForecastRow {
     margin: number | null
     price_check: 'ok' | 'fixed' | 'unverified'
     pack_source: 'quote' | 'manual' | 'none'
+    /** POS 图片相对路径（/images/<guid>_blob）；文件不在数据库里，配 VITE_IMAGE_BASE 才能加载 */
+    image: string | null
     confidence: 'high' | 'low'
     outlier: boolean
     actual_qty: number | null
@@ -188,6 +190,34 @@ async function get<T>(
     return body as ApiResult<T>
 }
 
+async function send<T>(
+    method: 'PUT' | 'DELETE',
+    path: string,
+    params: Record<string, string | number | undefined>,
+): Promise<T> {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) {
+        if (v !== undefined && v !== '') qs.set(k, String(v))
+    }
+    const res = await fetch(`/api${path}?${qs.toString()}`, { method })
+    const body = await res.json().catch(() => null)
+    if (!res.ok) {
+        const msg =
+            body && typeof body === 'object' && 'error' in body
+                ? String((body as { error: unknown }).error)
+                : `HTTP ${res.status}`
+        throw new Error(msg)
+    }
+    return body as T
+}
+
+export interface PackOverrideRow {
+    product_code: string
+    pack_unit: number
+    note: string | null
+    updated_at: string
+}
+
 export const api = {
     yoy: (holiday: string, bizGroup?: string) =>
         get<YoyRow>('/yoy', { holiday, biz_group: bizGroup }),
@@ -229,5 +259,14 @@ export const api = {
             dir,
             pack: pack || undefined,
         })
+    },
+
+    /** 人工箱规存在数据库里（c_pack_override），对所有节假日、所有浏览器生效 */
+    packOverrides: {
+        list: () => get<PackOverrideRow>('/pack-override', {}),
+        set: (code: string, unit: number) =>
+            send<{ data: PackOverrideRow }>('PUT', '/pack-override', { code, unit }),
+        remove: (code: string) =>
+            send<{ data: { product_code: string; removed: boolean } }>('DELETE', '/pack-override', { code }),
     },
 }

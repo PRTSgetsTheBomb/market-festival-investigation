@@ -63,14 +63,41 @@ DB_NAME=prod_20261023
 | `GET /api/baseline` | `holiday` 必填，`biz_group` 选填 | 节期之前 28 天的日均销售额 `base`（已剔除其他节日的 during 日），只用来画参考虚线 |
 | `GET /api/comparison` | `holiday` 必填，`yr` 选填 | 各业务组的星期对齐指数 `idx`（1.00 为常态） |
 | `GET /api/top-products` | `holiday` 必填，`yr` 选填（默认 2024），`limit` 选填（1–100，默认 20） | 按 `uplift` 降序的爆款商品，`category` 经 `c_category_map` 映射成与 Category index 同一套 `biz_group` |
-| `GET /api/forecast` | `holiday`、`target_yr` 必填；`growth`、`min_amount`、`limit`、`sort`、`dir` 选填；`pack` 选填（人工箱规，`code:unit,code:unit`，最多 200 条） | 按节日预测备货量、成本与毛利。`pack` 优先于供应商报价，用于报价缺失或明显错误的 SKU |
+| `GET /api/forecast` | `holiday`、`target_yr` 必填；`growth`、`min_amount`、`limit`、`sort`、`dir` 选填；`pack` 选填（临时预览用的人工箱规，`code:unit,code:unit`，最多 200 条） | 按节日预测备货量、成本与毛利。箱规优先级：`pack` > `c_pack_override` 表 > 供应商报价 | 
+| `GET /api/pack-override` | 无 | 列出所有长期保存的人工箱规 |
+| `PUT /api/pack-override` | `code`、`unit` 必填，`note` 选填 | 新增或覆盖某个 SKU 的每箱件数，写入 `c_pack_override` |
+| `DELETE /api/pack-override` | `code` 必填 | 删除该 SKU 的人工箱规，回落到供应商报价 |
 
 参数白名单，不在表内直接 400：
 
 - `holiday`：Easter、Zhongqiu、Lunar New Year、Christmas & New Year、AFL Grand Final、Duanwu、Yuanxiao、Australia Day、Anzac Day、Melbourne Cup、Mothers Day
 - `biz_group`：Asian Grocery、Baby、Bakery & Festive、Fresh & Frozen、Health & Supplements、Household、In-store Food & Wholesale、Manual Price、Personal Care、Snacks Drinks Liquor
 - `pack`：`商品编码:每箱件数`，件数须为 2–240 的整数；为空表示该 SKU 按件下单
+- `unit`：2–240 的整数（1 没有意义 —— 按件下单就是不填箱规）
+- `code`：1–20 位字母、数字、`_`、`-`
 - `yr`：2023 – 2026
+
+### 人工箱规表 `c_pack_override`
+
+供应商报价里约 2.5% 的 SKU 拿不到箱规，而报价历史、采购行 `QtyDescription`、`Price ÷ CalculatedBuyingPrice` 三者互相矛盾（一致率仅 16–44%），不能自动推断，只能人工确认一次后长期复用。
+
+- 建表语句：[backend/scripts/pack-override.sql](backend/scripts/pack-override.sql)，在 Workbench 里跑一遍即可（已在 `prod_20261023` 执行）
+- 写入前端的 Restock plan 页：箱规列的输入框失焦即 `PUT`，清空即 `DELETE`，成功后自动重取预测
+- 存在数据库而不是 localStorage，因此换浏览器、换机器、换节日都生效
+
+### Restock plan 的两种视图
+
+Restock plan 页默认是**卡片墙**（`Cards`）：一个 SKU 一张卡，按业务组分区。卡片只留四个下单要看的数（件数 / 箱数 / 进货金额 / 毛利），历史销量缩成一行小字，标记只在需要处理时才出现（`per unit`、`check price`、`manual pack`），每张卡都是 300px 起跳、1440 宽排 4 列。卡片可用右上角的 `Sort` 按 *biggest spend / most units / most profit / best margin / most cartons / name A–Z* 排序，旁边的 ↑↓ 切换升降序。排序在服务端做（`limit` 是按新口径取 Top-N 而不是只把已显示的 100 条重排），卡片和分区的顺序都直接用接口返回的顺序，所以一次排序只会更新一次画面。需要改箱规、看货架价或按任意列排序时切到 `Table`，表格的列冻结与固定表头都在——两个视图共用同一个排序口径，切来切去不会换顺序。
+
+**刷新不会丢位置**：页签、Restock 的筛选条件（节日 / 目标年 / 增长 / 最小金额 / 显示条数）和滚动位置都存在 `sessionStorage`，按 F5 会回到原来看的地方。重新取数时旧结果保持挂载（只浮一个 `Refreshing the forecast…` 提示），所以改箱规、点 `Inspect` 都不会把页面弹回顶部。
+
+**产品图片**：`product.ImageLoadPath` 存的是 `/images/<guid>_blob`，文件本身在门店的 POS 机上，数据库里没有，所以默认显示品类色块 + 商品名首字母。要显示真图，在 `frontend/.env.local` 里加：
+
+```
+VITE_IMAGE_BASE=http://<POS 主机的图片服务地址>
+```
+
+前端会拼成 `${VITE_IMAGE_BASE}${ImageLoadPath}` 去取，取不到（404 / 跨域 / 断网）自动退回色块，不会出现破图。`/api/forecast` 的每行都带 `image` 字段，可以先用它确认覆盖率——圣诞 top 500 里 95% 有图片路径。
 
 冒烟测试（含负例）：
 

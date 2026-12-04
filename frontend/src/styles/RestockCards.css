@@ -1,0 +1,230 @@
+/* 卡片墙：一个 SKU 一张卡，按品类分区。
+   配色只用来标记品类，不承载数值含义 —— 数值靠字号和位置区分。
+   密度：一张卡只保留下单要看的几个数（件数 / 箱数 / 金额 / 利润），其余信息收进一行小字。 */
+
+.sku-board {
+  margin-top: 4px;
+}
+
+.sku-board-hint {
+  margin: 0 0 18px;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.sku-group {
+  --group: #6b7280;
+  margin-bottom: 30px;
+}
+
+.sku-group--asian-grocery { --group: #1f6feb; }
+.sku-group--baby { --group: #d98215; }
+.sku-group--bakery { --group: #c2410c; }
+.sku-group--fresh { --group: #0b8ec9; }
+.sku-group--health { --group: #15803d; }
+.sku-group--household { --group: #78716c; }
+.sku-group--wholesale { --group: #6d28d9; }
+.sku-group--manual { --group: #9ca3af; }
+.sku-group--care { --group: #be185d; }
+.sku-group--snacks { --group: #0f766e; }
+
+.sku-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 14px;
+}
+
+.sku-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #1f2328;
+}
+
+.sku-group-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--group);
+}
+
+.sku-group-meta {
+  font-size: 11.5px;
+  color: #8b949e;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 300px 起跳：1440 宽是 4 列、1024 是 3 列、窄屏 2 列。宁可少一列，也别挤在一起 */
+.sku-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 18px;
+}
+
+.sku-card {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 16px;
+  border: 1px solid #e8eaed;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.sku-card-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.sku-thumb {
+  --tile: #6b7280;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--tile) 10%, #ffffff);
+  color: color-mix(in srgb, var(--tile) 82%, #1f2328);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.sku-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.sku-thumb--asian-grocery { --tile: #1f6feb; }
+.sku-thumb--baby { --tile: #d98215; }
+.sku-thumb--bakery { --tile: #c2410c; }
+.sku-thumb--fresh { --tile: #0b8ec9; }
+.sku-thumb--health { --tile: #15803d; }
+.sku-thumb--household { --tile: #78716c; }
+.sku-thumb--wholesale { --tile: #6d28d9; }
+.sku-thumb--manual { --tile: #9ca3af; }
+.sku-thumb--care { --tile: #be185d; }
+.sku-thumb--snacks { --tile: #0f766e; }
+
+.sku-card-title {
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.sku-card-title h5 {
+  margin: 0 0 3px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #1f2328;
+  /* 商品名有长有短，两行截断保证卡片高度一致 */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sku-card-title p {
+  margin: 0;
+  font-size: 11px;
+  color: #8b949e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 三个数：上面是值，下面是说明；不用竖线分隔，靠留白分组 */
+.sku-card-figures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 2px 0 0;
+}
+
+.sku-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sku-figure dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #1f2328;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sku-figure dt {
+  font-size: 10.5px;
+  letter-spacing: 0.03em;
+  color: #8b949e;
+}
+
+.sku-card-money,
+.sku-card-hist {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #57606a;
+  font-variant-numeric: tabular-nums;
+}
+
+.sku-card-hist {
+  color: #8b949e;
+}
+
+.sku-card-hist b {
+  font-weight: 600;
+  color: #57606a;
+}
+
+.sku-card-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+/* 没有需要提醒的标记时不要留一行空白 */
+.sku-card-flags:empty {
+  display: none;
+}
+
+.sku-chip {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid #e3e6e9;
+  border-radius: 999px;
+  background: #f6f8fa;
+  color: #57606a;
+  font-size: 10.5px;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
+.sku-chip--warn {
+  border-color: #f0c4b8;
+  background: #fdf1ed;
+  color: #a63d21;
+}
+
+.sku-chip--ok {
+  border-color: #b7e0c6;
+  background: #effaf2;
+  color: #14713a;
+}
