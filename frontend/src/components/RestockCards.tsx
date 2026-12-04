@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ForecastGroup, ForecastRow } from '../api'
-import { money, num } from '../format'
+import { money, num, initialOf } from '../format'
 import '../styles/RestockCards.css'
 
 /**
@@ -29,16 +29,19 @@ const slug = (bizGroup: string) => GROUP_SLUG[bizGroup] ?? 'other'
 /** POS 的品类名带序号前缀（09.LIQUOR），卡片上只留可读部分 */
 const cleanCategory = (c: string | null) => (c ? c.replace(/^\d+\s*\.\s*/, '').trim() || c : null)
 
-function Thumb({ row }: { row: ForecastRow }) {
+function Thumb({ row, size = 'md' }: { row: ForecastRow; size?: 'sm' | 'md' }) {
     const [broken, setBroken] = useState(false)
     const src = IMAGE_BASE && row.image ? `${IMAGE_BASE}${row.image}` : null
-    const initial = (row.name ?? row.product_code).trim().charAt(0).toUpperCase()
+    const letter = initialOf(row.name, row.product_code)
     return (
-        <div className={`sku-thumb sku-thumb--${slug(row.biz_group)}`}>
+        <div
+            className={`sku-thumb sku-thumb--${slug(row.biz_group)} sku-thumb--${size}`}
+            title={src && !broken ? '' : 'No product photo available'}
+        >
             {src && !broken ? (
                 <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} />
             ) : (
-                <span aria-hidden="true">{initial}</span>
+                <span aria-hidden="true">{letter}</span>
             )}
         </div>
     )
@@ -69,6 +72,42 @@ function Flags({ row, historyYears }: { row: ForecastRow; historyYears: number }
                 </span>
             )}
         </>
+    )
+}
+
+/** 成本占收入的比例，用来画那条进度条；没有收入时返回 0 */
+function costSharePct(r: ForecastRow): number {
+    if (!r.revenue || r.cost == null || r.revenue <= 0) return 0
+    return Math.max(4, Math.min(100, (r.cost / r.revenue) * 100))
+}
+
+/** 毛利率 + 毛利的合成文案，缺一个就只显示有的那个 */
+function marginLabel(r: ForecastRow): string {
+    const base = r.margin == null ? 'no shelf price' : Math.round(r.margin * 100) + '% margin'
+    return r.gross_profit == null ? base : base + ' · ' + money(r.gross_profit) + ' profit'
+}
+
+/** 三年历史的小折线：涨绿跌红，比读两行数字快 */
+function Spark({ values }: { values: number[] }) {
+    if (values.length < 2) return null
+    const w = 52
+    const h = 16
+    const max = Math.max(...values, 1)
+    const step = w / (values.length - 1)
+    const points = values
+        .map((v, i) => (i * step).toFixed(1) + "," + (h - (v / max) * h).toFixed(1))
+        .join(' ')
+    const up = values[values.length - 1] >= values[values.length - 2]
+    return (
+        <svg className="sku-spark" width={w} height={h} aria-hidden="true">
+            <polyline
+                points={points}
+                fill="none"
+                stroke={up ? '#0f8a5f' : '#d9480f'}
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+            />
+        </svg>
     )
 }
 
@@ -131,63 +170,71 @@ export default function RestockCards({ rows, historyYears, groups, sortLabel, on
                             </span>
                         </header>
 
-                    <div className="sku-grid">
-                        {list.map((r) => (
-                            <article key={r.product_code} className="sku-card">
-                                <div className="sku-card-head">
-                                    <Thumb row={r} />
-                                    <div className="sku-card-title">
-                                        <h5 title={r.name ?? r.product_code}>{r.name ?? r.product_code}</h5>
-                                        <p>
-                                            {r.product_code}
-                                            {cleanCategory(r.category) ? ` · ${cleanCategory(r.category)}` : ''}
-                                        </p>
+                        <div className="sku-grid">
+                            {list.map((r) => (
+                                <article key={r.product_code} className="sku-card">
+                                    <div className="sku-card-head">
+                                        <Thumb row={r} />
+                                        <div className="sku-card-title">
+                                            <h5 title={r.name ?? r.product_code}>{r.name ?? r.product_code}</h5>
+                                            <p>
+                                                {r.product_code}
+                                                {cleanCategory(r.category) ? ` · ${cleanCategory(r.category)}` : ''}
+                                            </p>
+                                        </div>
                                     </div>
-                                </div>
 
-                                <dl className="sku-card-figures">
-                                    <div className="sku-figure">
-                                        <dd>{num(r.order_qty)}</dd>
-                                        <dt>units</dt>
+                                    <div className="sku-money">
+                                        <div className="sku-money-cell">
+                                            <span className="sku-money-value">{money(r.cost)}</span>
+                                            <span className="sku-money-label">cost</span>
+                                        </div>
+                                        <div className="sku-money-cell sku-money-cell--rev">
+                                            <span className="sku-money-value">{money(r.revenue)}</span>
+                                            <span className="sku-money-label">revenue</span>
+                                        </div>
                                     </div>
-                                    <div className="sku-figure">
-                                        <dd>{r.packs == null ? '—' : num(r.packs, r.packs < 10 ? 1 : 0)}</dd>
-                                        <dt>cartons</dt>
-                                    </div>
-                                    <div className="sku-figure sku-figure--money">
-                                        <dd>{money(r.cost)}</dd>
-                                        <dt>cost</dt>
-                                    </div>
-                                </dl>
 
-                                <p className="sku-card-money">
-                                    {r.margin == null ? 'no shelf price' : `${Math.round(r.margin * 100)}% margin`}
-                                    {r.gross_profit != null && ` · ${money(r.gross_profit)} profit`}
-                                </p>
+                                    <div className="sku-margin">
+                                        <div className="sku-margin-track">
+                                            <div className="sku-margin-fill" style={{ width: costSharePct(r) + "%" }} />
+                                        </div>
+                                            <span className="sku-margin-text">{marginLabel(r)}</span>
+                                    </div>
 
-                                <p className="sku-card-hist">
-                                    {r.hist.length === 0
-                                        ? 'not sold in this window before'
-                                        : r.hist.map((h, i) => (
-                                            <span key={h.yr}>
-                                                {i > 0 && ' · '}
-                                                {h.yr} <b>{num(h.qty)}</b>
+                                    <p className="sku-qty">
+                                        {num(r.order_qty)} units
+                                        {r.packs != null && ` · ${num(r.packs, r.packs < 10 ? 1 : 0)} cartons`}
+                                    </p>
+
+                                    <p className="sku-card-hist">
+                                        {r.hist.length === 0 ? (
+                                            'not sold in this window before'
+                                        ) : (
+                                            <>
+                                                <Spark values={r.hist.map((h) => h.qty)} />
+                                                {r.hist.map((h, i) => (
+                                                    <span key={h.yr}>
+                                                        {i > 0 && ' · '}
+                                                        {h.yr} <b>{num(h.qty)}</b>
+                                                    </span>
+                                                ))}
+                                            </>
+                                        )}
+                                    </p>
+
+                                    <p className="sku-card-flags">
+                                        <Flags row={r} historyYears={historyYears} />
+                                        {r.pack_source === 'manual' && r.pack_unit && (
+                                            <span className="sku-chip sku-chip--ok" title="Pack size entered by hand and saved to the database.">
+                                                {r.pack_unit}/carton · manual
                                             </span>
-                                        ))}
-                                </p>
-
-                                <p className="sku-card-flags">
-                                    <Flags row={r} historyYears={historyYears} />
-                                    {r.pack_source === 'manual' && r.pack_unit && (
-                                        <span className="sku-chip sku-chip--ok" title="Pack size entered by hand and saved to the database.">
-                                            {r.pack_unit}/carton · manual
-                                        </span>
-                                    )}
-                                </p>
-                            </article>
-                        ))}
-                    </div>
-                </section>
+                                        )}
+                                    </p>
+                                </article>
+                            ))}
+                        </div>
+                    </section>
                 )
             })}
         </div>

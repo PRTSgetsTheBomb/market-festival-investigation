@@ -5,3 +5,11 @@ export const num = (v: number | null | undefined, digits = 0) =>
 
 export const money = (v: number | null | undefined) =>
     v == null ? '—' : `$${v.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+
+/** 中文/韩文取一个字，拉丁字母取首字母大写 */
+export function initialOf(name: string | null, code: string): string {
+    const s = (name ?? code).trim()
+    if(!s) return '?'
+    const first = Array.from(s)[0]
+    return /[\u4e00-\u9fff\uac00-\ud7af]/.test(first) ? first : first.toUpperCase()
+}

@@ -17,16 +17,57 @@
   margin-bottom: 30px;
 }
 
-.sku-group--asian-grocery { --group: #1f6feb; }
-.sku-group--baby { --group: #d98215; }
-.sku-group--bakery { --group: #c2410c; }
-.sku-group--fresh { --group: #0b8ec9; }
-.sku-group--health { --group: #15803d; }
-.sku-group--household { --group: #78716c; }
-.sku-group--wholesale { --group: #6d28d9; }
-.sku-group--manual { --group: #9ca3af; }
-.sku-group--care { --group: #be185d; }
-.sku-group--snacks { --group: #0f766e; }
+.sku-group--asian-grocery,
+.sku-thumb--asian-grocery {
+  --group: #1f6feb;
+}
+
+.sku-group--fresh,
+.sku-thumb--fresh {
+  --group: #0f8a5f;
+}
+
+.sku-group--snacks,
+.sku-thumb--snacks {
+  --group: #b45309;
+}
+
+.sku-group--bakery,
+.sku-thumb--bakery {
+  --group: #a21caf;
+}
+
+.sku-group--household,
+.sku-thumb--household {
+  --group: #475569;
+}
+
+.sku-group--care,
+.sku-thumb--care {
+  --group: #be185d;
+}
+
+.sku-group--health,
+.sku-thumb--health {
+  --group: #0e7490;
+}
+
+.sku-group--baby,
+.sku-thumb--baby {
+  --group: #7c3aed;
+}
+
+.sku-group--wholesale,
+.sku-thumb--wholesale {
+  --group: #4d7c0f;
+}
+
+.sku-group--manual,
+.sku-group--other,
+.sku-thumb--manual,
+.sku-thumb--other {
+  --group: #9ca3af;
+}
 
 .sku-group-head {
   display: flex;
@@ -84,22 +125,20 @@
 }
 
 .sku-thumb {
-  --tile: #6b7280;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 14px;
+  color: #fff;
   flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 10px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--tile) 10%, #ffffff);
-  color: color-mix(in srgb, var(--tile) 82%, #1f2328);
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1;
+  background: var(--group, #9ca3af)
 }
 
+/* 配了 VITE_IMAGE_BASE 时照片要填满方块，否则会按原图尺寸溢出 */
 .sku-thumb img {
   width: 100%;
   height: 100%;
@@ -107,16 +146,19 @@
   display: block;
 }
 
-.sku-thumb--asian-grocery { --tile: #1f6feb; }
-.sku-thumb--baby { --tile: #d98215; }
-.sku-thumb--bakery { --tile: #c2410c; }
-.sku-thumb--fresh { --tile: #0b8ec9; }
-.sku-thumb--health { --tile: #15803d; }
-.sku-thumb--household { --tile: #78716c; }
-.sku-thumb--wholesale { --tile: #6d28d9; }
-.sku-thumb--manual { --tile: #9ca3af; }
-.sku-thumb--care { --tile: #be185d; }
-.sku-thumb--snacks { --tile: #0f766e; }
+.sku-thumb--sm {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.sku-group-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--group);
+}
 
 .sku-card-title {
   min-width: 0;
@@ -175,13 +217,31 @@
   color: #8b949e;
 }
 
-.sku-card-money,
-.sku-card-hist {
+.sku-card-money {
   margin: 0;
   font-size: 11.5px;
   line-height: 1.5;
   color: #57606a;
   font-variant-numeric: tabular-nums;
+}
+
+/* 迷你图跟在年份前面，一行放下；空间不够时年份省略而不是换行 */
+.sku-card-hist {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #8b949e;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.sku-card-hist > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sku-card-hist {
@@ -227,4 +287,75 @@
   border-color: #b7e0c6;
   background: #effaf2;
   color: #14713a;
+}
+
+/* money-first card: cost and revenue are the loudest numbers, qty moves to a sub line */
+.sku-money {
+  display: flex;
+  gap: 26px;
+  align-items: baseline;
+}
+
+.sku-money-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.sku-money-value {
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.15;
+  color: #1f2328;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sku-money-cell--rev .sku-money-value {
+  color: #1f6feb;
+}
+
+.sku-money-label {
+  font-size: 10.5px;
+  letter-spacing: 0.03em;
+  color: #8b949e;
+}
+
+.sku-margin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sku-margin-track {
+  flex: 0 0 72px;
+  height: 6px;
+  border-radius: 3px;
+  background: #e6ebf1;
+  overflow: hidden;
+}
+
+.sku-margin-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: #0f8a5f;
+}
+
+.sku-margin-text {
+  font-size: 11px;
+  color: #57606a;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sku-qty {
+  margin: 0;
+  font-size: 11.5px;
+  color: #57606a;
+  font-variant-numeric: tabular-nums;
+}
+
+.sku-spark {
+  vertical-align: middle;
+  margin-right: 6px;
 }
