@@ -446,70 +446,6 @@ export default function RestockPlan() {
                 </p>
             )}
 
-            {state.error && <div className="error-message">{state.error}</div>}
-            {/* 已经有上一次结果时不要整块卸载：页面高度一旦塌下来，浏览器会把滚动位置夹回顶部 */}
-            {state.loading && !meta && <div className="loading">loading...</div>}
-            {state.loading && meta && (
-                <p className="restock-refreshing" role="status">
-                    Refreshing the forecast…
-                </p>
-            )}
-
-            {meta && !meta.supported && (
-                <p className="restock-warn">{meta.reason ?? 'This holiday cannot be forecast automatically.'}</p>
-            )}
-
-            {totals && (
-                <>
-                    <div className="restock-cards">
-                        <div className="restock-card restock-card--units">
-                            <div className="restock-card-label">Recommended units</div>
-                            <div className="restock-card-value">{num(totals.order_qty)}</div>
-                            <div className="restock-card-sub">{totals.skus} SKUs · {totals.groups} categories</div>
-                        </div>
-                        <div className="restock-card restock-card--cartons">
-                            <div className="restock-card-label">Recommended cartons</div>
-                            <div className="restock-card-value">{num(totals.packs, 0)}</div>
-                            <div className="restock-card-sub">
-                                {totals.without_pack} SKUs ordered per unit ({money(totals.no_pack_cost)})
-                                {totals.manual_pack > 0 &&
-                                    ` · ${totals.manual_pack} pack size${totals.manual_pack === 1 ? '' : 's'} typed in`}
-                            </div>
-                        </div>
-                        <div className="restock-card restock-card--cost">
-                            <div className="restock-card-label">Estimated cost</div>
-                            <div className="restock-card-value">{money(totals.cost)}</div>
-                            <div className="restock-card-sub">
-                                {totals.cost_known_skus} SKUs with a quote
-                                {totals.cost_unverified_skus > 0 && ` · ${totals.cost_unverified_skus} priced above retail, excluded`}
-                            </div>
-                        </div>
-                        <div className="restock-card restock-card--profit">
-                            <div className="restock-card-label">
-                                <span
-                                    className="tip"
-                                    data-tip="order qty × retail shelf price − purchase cost. Both sides are GST-inclusive, so the margin % is exact but the dollar figure still contains the GST on the margin."
-                                    tabIndex={0}
-                                >
-                                    Expected gross profit
-                                </span>
-                            </div>
-                            <div className="restock-card-value">{money(totals.gross_profit)}</div>
-                            <div className="restock-card-sub">
-                                {totals.margin_pct == null ? 'no revenue basis' : `${totals.margin_pct}% margin`}
-                                {' · '}{totals.profit_known_skus} SKUs priced
-                            </div>
-                        </div>
-                        <div className={`restock-card restock-card--growth ${growthTone}`}>
-                            <div className="restock-card-label">Growth assumption</div>
-                            <div className="restock-card-value">
-                                {(meta.params?.growth ?? 0) > 0 ? '+' : ''}
-                                {Math.round((meta.params?.growth ?? 0) * 1000) / 10}%
-                            </div>
-                            <div className="restock-card-sub">gross demand, stock not deducted</div>
-                        </div>
-                    </div>
-
                     {Object.keys(overrides).length > 0 && (
                         <p className="restock-packs">
                             {Object.keys(overrides).length} pack size
@@ -526,97 +462,21 @@ export default function RestockPlan() {
                         </p>
                     )}
 
-                    {backtest && (
-                        <div className="restock-backtest">
-                            <div className="restock-backtest-title">
-                                Backtest: forecast {meta.target_yr} from {years.join(' / ')}, compared with the actual window
-                            </div>
-                            <div className="restock-backtest-grid">
-                                <div className="restock-backtest-item">
-                                    <div className="restock-card-label">Shortage rate</div>
-                                    <div className="restock-backtest-value">{backtest.shortage_rate}%</div>
-                                    <div className="restock-card-sub">{backtest.shortage_skus} / {backtest.compared_skus} SKUs sold more than recommended</div>
-                                </div>
-                                <div className="restock-backtest-item">
-                                    <div className="restock-card-label">Overstock rate</div>
-                                    <div className="restock-backtest-value">{backtest.overstock_rate}%</div>
-                                    <div className="restock-card-sub">{backtest.overstock_skus} SKUs recommended &gt; actual ×1.3</div>
-                                </div>
-                                <div className="restock-backtest-item">
-                                    <div className="restock-card-label">Recommended ÷ actual</div>
-                                    <div className="restock-backtest-value">{backtest.qty_ratio}</div>
-                                    <div className="restock-card-sub">{num(backtest.order_total_qty)} vs {num(backtest.actual_total_qty)} units</div>
-                                </div>
-                            </div>
-                        </div>
-                    )}
+            {state.error && <div className="error-message">{state.error}</div>}
+            {/* 已经有上一次结果时不要整块卸载：页面高度一旦塌下来，浏览器会把滚动位置夹回顶部 */}
+            {state.loading && !meta && <div className="loading">loading...</div>}
+            {state.loading && meta && (
+                <p className="restock-refreshing" role="status">
+                    Refreshing the forecast…
+                </p>
+            )}
 
-                    {insights.length > 0 && (
-                        <section className="restock-insights">
-                            <div className="restock-insights-head">
-                                <span className="restock-insights-title">Why this order</span>
-                                <span className="restock-insights-badge">auto-generated from this result</span>
-                            </div>
-                            {insights.map((it) => (
-                                <article key={it.title} className={`restock-insight restock-insight--${it.tone}`}>
-                                    <h4 className="restock-insight-title">{it.title}</h4>
-                                    <p className="restock-insight-body">{it.body}</p>
-                                </article>
-                            ))}
-                        </section>
-                    )}
+            {meta && !meta.supported && (
+                <p className="restock-warn">{meta.reason ?? 'This holiday cannot be forecast automatically.'}</p>
+            )}
 
-                    <h3 className="restock-section-title">Summary by category</h3>
-                    <table className="restock-table restock-table--summary">
-                        <thead>
-                            <tr>
-                                <th>Category</th>
-                                <th className="num">SKUs</th>
-                                <th className="num">Units</th>
-                                <th className="num">Cost</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {groups.map((g) => {
-                                const unitShare = totals.order_qty > 0 ? g.order_qty / totals.order_qty : 0
-                                const costShare = totals.cost > 0 ? g.cost / totals.cost : 0
-                                return (
-                                    <tr key={g.biz_group}>
-                                        <td>
-                                            <span
-                                                className={`cat-dot ${isChilled(g.biz_group) ? 'cat-dot--chill' : 'cat-dot--ambient'}`}
-                                                aria-hidden="true"
-                                            />
-                                            {g.biz_group}
-                                        </td>
-                                        <td className="num">{g.skus}</td>
-                                        <td className="num">
-                                            {num(g.order_qty)}
-                                            <span className="cell-pct">{formatShare(unitShare)}</span>
-                                        </td>
-                                        <td className="num">
-                                            {money(g.cost)}
-                                            <span className="cell-pct">{formatShare(costShare)}</span>
-                                        </td>
-                                    </tr>
-                                )
-                            })}
-                        </tbody>
-                        <tfoot>
-                            <tr className="summary-total">
-                                <td>Total</td>
-                                <td className="num">{totals.skus}</td>
-                                <td className="num">{num(totals.order_qty)}</td>
-                                <td className="num">{money(totals.cost)}</td>
-                            </tr>
-                        </tfoot>
-                    </table>
-                    <p className="restock-legend">
-                        <span className="cat-dot cat-dot--chill" aria-hidden="true" /> short shelf life, ordered at the
-                        median year (P50) · <span className="cat-dot cat-dot--ambient" aria-hidden="true" /> shelf-stable,
-                        ordered at P75. The percentage next to each number is that category&rsquo;s share of the Units
-                        column and of the Cost column respectively.
-                    </p>
+            {totals && (
+                <>
 
                     <div className="restock-detail-head">
                         <h3 className="restock-section-title">
@@ -805,6 +665,148 @@ export default function RestockPlan() {
                             {num(meta.excluded?.below_min_amount)} below threshold
                         </span>
                     </div>
+
+                    <div className="restock-cards">
+                        <div className="restock-card restock-card--units">
+                            <div className="restock-card-label">Recommended units</div>
+                            <div className="restock-card-value">{num(totals.order_qty)}</div>
+                            <div className="restock-card-sub">{totals.skus} SKUs · {totals.groups} categories</div>
+                        </div>
+                        <div className="restock-card restock-card--cartons">
+                            <div className="restock-card-label">Recommended cartons</div>
+                            <div className="restock-card-value">{num(totals.packs, 0)}</div>
+                            <div className="restock-card-sub">
+                                {totals.without_pack} SKUs ordered per unit ({money(totals.no_pack_cost)})
+                                {totals.manual_pack > 0 &&
+                                    ` · ${totals.manual_pack} pack size${totals.manual_pack === 1 ? '' : 's'} typed in`}
+                            </div>
+                        </div>
+                        <div className="restock-card restock-card--cost">
+                            <div className="restock-card-label">Estimated cost</div>
+                            <div className="restock-card-value">{money(totals.cost)}</div>
+                            <div className="restock-card-sub">
+                                {totals.cost_known_skus} SKUs with a quote
+                                {totals.cost_unverified_skus > 0 && ` · ${totals.cost_unverified_skus} priced above retail, excluded`}
+                            </div>
+                        </div>
+                        <div className="restock-card restock-card--profit">
+                            <div className="restock-card-label">
+                                <span
+                                    className="tip"
+                                    data-tip="order qty × retail shelf price − purchase cost. Both sides are GST-inclusive, so the margin % is exact but the dollar figure still contains the GST on the margin."
+                                    tabIndex={0}
+                                >
+                                    Expected gross profit
+                                </span>
+                            </div>
+                            <div className="restock-card-value">{money(totals.gross_profit)}</div>
+                            <div className="restock-card-sub">
+                                {totals.margin_pct == null ? 'no revenue basis' : `${totals.margin_pct}% margin`}
+                                {' · '}{totals.profit_known_skus} SKUs priced
+                            </div>
+                        </div>
+                        <div className={`restock-card restock-card--growth ${growthTone}`}>
+                            <div className="restock-card-label">Growth assumption</div>
+                            <div className="restock-card-value">
+                                {(meta.params?.growth ?? 0) > 0 ? '+' : ''}
+                                {Math.round((meta.params?.growth ?? 0) * 1000) / 10}%
+                            </div>
+                            <div className="restock-card-sub">gross demand, stock not deducted</div>
+                        </div>
+                    </div>
+
+
+                    {backtest && (
+                        <div className="restock-backtest">
+                            <div className="restock-backtest-title">
+                                Backtest: forecast {meta.target_yr} from {years.join(' / ')}, compared with the actual window
+                            </div>
+                            <div className="restock-backtest-grid">
+                                <div className="restock-backtest-item">
+                                    <div className="restock-card-label">Shortage rate</div>
+                                    <div className="restock-backtest-value">{backtest.shortage_rate}%</div>
+                                    <div className="restock-card-sub">{backtest.shortage_skus} / {backtest.compared_skus} SKUs sold more than recommended</div>
+                                </div>
+                                <div className="restock-backtest-item">
+                                    <div className="restock-card-label">Overstock rate</div>
+                                    <div className="restock-backtest-value">{backtest.overstock_rate}%</div>
+                                    <div className="restock-card-sub">{backtest.overstock_skus} SKUs recommended &gt; actual ×1.3</div>
+                                </div>
+                                <div className="restock-backtest-item">
+                                    <div className="restock-card-label">Recommended ÷ actual</div>
+                                    <div className="restock-backtest-value">{backtest.qty_ratio}</div>
+                                    <div className="restock-card-sub">{num(backtest.order_total_qty)} vs {num(backtest.actual_total_qty)} units</div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {insights.length > 0 && (
+                        <section className="restock-insights">
+                            <div className="restock-insights-head">
+                                <span className="restock-insights-title">Why this order</span>
+                                <span className="restock-insights-badge">auto-generated from this result</span>
+                            </div>
+                            {insights.map((it) => (
+                                <article key={it.title} className={`restock-insight restock-insight--${it.tone}`}>
+                                    <h4 className="restock-insight-title">{it.title}</h4>
+                                    <p className="restock-insight-body">{it.body}</p>
+                                </article>
+                            ))}
+                        </section>
+                    )}
+
+                    <h3 className="restock-section-title">Summary by category</h3>
+                    <table className="restock-table restock-table--summary">
+                        <thead>
+                            <tr>
+                                <th>Category</th>
+                                <th className="num">SKUs</th>
+                                <th className="num">Units</th>
+                                <th className="num">Cost</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {groups.map((g) => {
+                                const unitShare = totals.order_qty > 0 ? g.order_qty / totals.order_qty : 0
+                                const costShare = totals.cost > 0 ? g.cost / totals.cost : 0
+                                return (
+                                    <tr key={g.biz_group}>
+                                        <td>
+                                            <span
+                                                className={`cat-dot ${isChilled(g.biz_group) ? 'cat-dot--chill' : 'cat-dot--ambient'}`}
+                                                aria-hidden="true"
+                                            />
+                                            {g.biz_group}
+                                        </td>
+                                        <td className="num">{g.skus}</td>
+                                        <td className="num">
+                                            {num(g.order_qty)}
+                                            <span className="cell-pct">{formatShare(unitShare)}</span>
+                                        </td>
+                                        <td className="num">
+                                            {money(g.cost)}
+                                            <span className="cell-pct">{formatShare(costShare)}</span>
+                                        </td>
+                                    </tr>
+                                )
+                            })}
+                        </tbody>
+                        <tfoot>
+                            <tr className="summary-total">
+                                <td>Total</td>
+                                <td className="num">{totals.skus}</td>
+                                <td className="num">{num(totals.order_qty)}</td>
+                                <td className="num">{money(totals.cost)}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                    <p className="restock-legend">
+                        <span className="cat-dot cat-dot--chill" aria-hidden="true" /> short shelf life, ordered at the
+                        median year (P50) · <span className="cat-dot cat-dot--ambient" aria-hidden="true" /> shelf-stable,
+                        ordered at P75. The percentage next to each number is that category&rsquo;s share of the Units
+                        column and of the Cost column respectively.
+                    </p>
 
                     <p className="restock-legend">
                         Basis: net units sold inside the window from <code>c_daily_sku</code> (refunds netted out,
