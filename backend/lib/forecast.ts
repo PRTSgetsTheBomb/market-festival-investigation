@@ -1,4 +1,5 @@
 import { q } from './db'
+import { loadPackOverrideMap } from './queries'
 import { buildWindow, UNSUPPORTED, type Window } from './holidays'
 
 /** 用户确认的分析范围：2023.12 – 2026.10（节点数据的实际覆盖）。 */
@@ -44,6 +45,8 @@ export interface ForecastRow {
     price_check: 'ok' | 'fixed' | 'unverified'
     /** 箱规来源：quote = 报价表，manual = 人工填写，none = 按件下单 */
     pack_source: 'quote' | 'manual' | 'none'
+    /** POS 图片相对路径，前端拼 IMAGE_BASE 后使用；为空表示这个 SKU 没有图片 */
+    image: string | null
     confidence: 'high' | 'low'
     outlier: boolean
     actual_qty: number | null
@@ -80,6 +83,8 @@ interface ProductInfo {
     biz_group: string
     last_order_price: number | null
     retail_price: number | null
+    /** POS 上的相对路径，如 /images/<guid>_blob；文件本身不在数据库里 */
+    image: string | null
 }
 
 /**
@@ -116,13 +121,14 @@ async function loadProductMap(): Promise<ProductMap> {
     const cached = store[CACHE_KEY]
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.map
 
-    const rows = await q<{ code: string; name: string | null; cat: string | null; grp: string | null; lop: number | null; sp1: number | null }>(
+    const rows = await q<{ code: string; name: string | null; cat: string | null; grp: string | null; lop: number | null; sp1: number | null; img: string | null }>(
         `SELECT p.ProductCode AS code,
                 COALESCE(NULLIF(p.ChineseName, ''), NULLIF(p.KoreanName, ''), p.Description) AS name,
                 p.CategoryName AS cat,
                 m.biz_group AS grp,
                 p.LastOrderPrice AS lop,
-                p.SalesPrice1 AS sp1
+                p.SalesPrice1 AS sp1,
+                NULLIF(p.ImageLoadPath, '') AS img
            FROM product p
            LEFT JOIN c_category_map m ON m.category_name = p.CategoryName`,
     )
@@ -136,6 +142,7 @@ async function loadProductMap(): Promise<ProductMap> {
             biz_group: r.grp ?? 'Unmapped',
             last_order_price: r.lop == null ? null : Number(r.lop),
             retail_price: r.sp1 == null ? null : Number(r.sp1),
+            image: r.img,
         })
     }
     store[CACHE_KEY] = { at: Date.now(), map }
@@ -445,6 +452,10 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
 
     const products = await loadProductMap()
 
+    // 箱规：请求里的 pack 参数（临时预览）优先于数据库里的长期值
+    const packOverrides = await loadPackOverrideMap()
+    for (const [code, unit] of params.packOverrides ?? []) packOverrides.set(code, unit)
+
     interface Cand {
         code: string
         info: ProductInfo
@@ -474,7 +485,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             notSoldLastYear++
             continue
         }
-        const info = products.get(code) ?? { name: null, category: null, biz_group: 'Unmapped', last_order_price: null, retail_price: null }
+        const info = products.get(code) ?? { name: null, category: null, biz_group: 'Unmapped', last_order_price: null, retail_price: null, image: null }
         const hist: HistYear[] = []
         const values: number[] = []
         for (const yr of historyYears) {
@@ -524,7 +535,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     const rows: ForecastRow[] = []
     for (const c of candidates) {
         const pack = packs.get(c.code)
-        const override = params.packOverrides?.get(c.code) ?? null
+        const override = packOverrides.get(c.code) ?? null
         // 人工填写的箱规优先：报价表的数据有明显错误（例如箱规 300 而采购历史算出 15）
         const unit = override ?? pack?.unit ?? null
         // 覆盖值不参与报价换算，避免把人工输入当成整箱价再除一次
@@ -587,6 +598,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             margin,
             price_check: priceCheck,
             pack_source: override ? 'manual' : unit ? 'quote' : 'none',
+            image: c.info.image,
             confidence: c.hist.length >= 3 ? 'high' : 'low',
             outlier: c.outlier,
             actual_qty: c.actual == null ? null : Math.round(c.actual * 100) / 100,

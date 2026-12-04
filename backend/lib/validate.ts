@@ -87,6 +87,32 @@ export function readLimit(v: string | null, def = 20, max = 100): number {
  */
 export const PACK_OVERRIDE_MAX = 200
 
+function parsePackCode(code: string): string {
+    if (!/^[A-Za-z0-9_-]{1,20}$/.test(code)) {
+        throw new HttpError(400, `bad product code: ${code}`)
+    }
+    return code
+}
+
+function parsePackUnit(unit: string | number): number {
+    const n = Number(unit)
+    if (!Number.isInteger(n) || n < 2 || n > 240) {
+        throw new HttpError(400, `pack size must be 2...240`)
+    }
+    return n
+}
+
+/** 单个 SKU 的箱规入参校验，供 PUT / DELETE 使用 */
+export function readPackCode(v: string | null): string {
+    if (!v) throw new HttpError(400, 'code is required')
+    return parsePackCode(v)
+}
+
+export function readPackUnit(v: string | null): number {
+    if (!v) throw new HttpError(400, 'unit is required')
+    return parsePackUnit(v)
+}
+
 export function readPackOverrides(v: string | null): Map<string, number> {
     const out = new Map<string, number>()
     if (!v) return out
@@ -99,14 +125,7 @@ export function readPackOverrides(v: string | null): Map<string, number> {
         if (!code || !unit || rest.length > 0) {
             throw new HttpError(400, `bad pack override: ${pair}`)
         }
-        if (!/^[A-Za-z0-9_-]{1,20}$/.test(code)) {
-            throw new HttpError(400, `bad product code: ${code}`)
-        }
-        const n = Number(unit)
-        if (!Number.isInteger(n) || n < 2 || n > 240) {
-            throw new HttpError(400, `pack size must be 2...240 for ${code}`)
-        }
-        out.set(code, n)
+        out.set(parsePackCode(code), parsePackUnit(unit))
     }
     return out
 }

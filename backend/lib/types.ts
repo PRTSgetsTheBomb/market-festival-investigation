@@ -44,3 +44,11 @@ export interface BaselineRow {
     base: number
     days: number
 }
+
+// 人工填写的箱规（c_pack_override）
+export interface PackOverrideRow {
+    product_code: string
+    pack_unit: number
+    note: string | null
+    updated_at: string
+}

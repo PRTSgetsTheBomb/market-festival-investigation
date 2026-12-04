@@ -27,3 +27,9 @@ export async function q<T = Record<string, unknown>>(sql: string, params: unknow
     const [rows] = await pool.query(sql, params)
     return rows as T[]
 }
+
+// 写操作专用：INSERT / UPDATE / DELETE 返回的是 OkPacket，不是行数组
+export async function run(sql: string, params: unknown[] = []): Promise<number> {
+    const [res] = await pool.query<mysql.ResultSetHeader>(sql, params)
+    return res.affectedRows
+}

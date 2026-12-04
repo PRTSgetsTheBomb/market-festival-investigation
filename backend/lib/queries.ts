@@ -1,9 +1,10 @@
-import { q } from './db'
-import type { BaselineRow, ComparisonRow, TopProductRow, TrendRow, YoyRow } from './types'
+import { q, run } from './db'
+import type { BaselineRow, ComparisonRow, PackOverrideRow, TopProductRow, TrendRow, YoyRow } from './types'
 
 // 定义常用表名，方便统一修改
 const CAL = 'c_calendar'
 const GRP = 'c_daily_group'
+const PACK_OVERRIDE = 'c_pack_override'
 
 /** 获取节假日窗口内的每日趋势数据（按 biz_group 过滤可选） */
 export async function getTrend(holiday: string, bizGroup?: string): Promise<TrendRow[]> {
@@ -133,4 +134,47 @@ export async function getBaseline(holiday: string, bizGroup?: string): Promise<B
         ORDER BY yr`,
         [holiday],
     )
+}
+
+/* ------------------------------------------------------------------
+   人工箱规：c_pack_override
+   表很小（几十到几百行），不做缓存，写完后下一次请求立刻生效
+   ------------------------------------------------------------------ */
+
+export async function listPackOverrides(): Promise<PackOverrideRow[]> {
+    return q<PackOverrideRow> (
+        `SELECT product_code, pack_unit, note, updated_at
+        FROM ${PACK_OVERRIDE}
+        ORDER BY updated_at DESC`,
+    )
+}
+
+/** 供 forecast 内部使用：只要 code → unit 的映射。表还没建时降级为空，不影响预测本身 */
+export async function loadPackOverrideMap(): Promise<Map<string, number>> {
+    try {
+        const rows = await q<{ product_code: string; pack_unit: number }> (
+            `SELECT product_code, pack_unit FROM ${PACK_OVERRIDE}`,
+        )
+        return new Map(rows.map((r) => [r.product_code, Number(r.pack_unit)]))
+    } catch (err) {
+        if ((err as { code?: string }).code === 'ER_NO_SUCH_TABLE') return new Map()
+        throw err
+    }
+}
+
+export async function upsertPackOverride(
+    productCode: string,
+    packUnit: number,
+    note?: string | null,
+): Promise<void> {
+    await run(
+        `INSERT INTO ${PACK_OVERRIDE} (product_code, pack_unit, note)
+        VALUES (?, ?, ?)
+        ON DUPLICATE KEY UPDATE pack_unit = VALUES(pack_unit), note = VALUES(note)`,
+        [productCode, packUnit, note ?? null],
+    )
+}
+
+export async function deletePackOverride(productCode: string): Promise<number> {
+    return run(`DELETE FROM ${PACK_OVERRIDE} WHERE product_code = ?`, [productCode])
 }

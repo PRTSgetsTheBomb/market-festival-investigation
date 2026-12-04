@@ -5,11 +5,12 @@ BASE="${1:-http://localhost:3000}"
 
 check() {
     local url="$1"
+    local method="${2:-GET}"
     local code
-    code=$(curl -s -o /tmp/smoke_body.json -w "%{http_code}" "$url")
+    code=$(curl -s -X "$method" -o /tmp/smoke_body.json -w "%{http_code}" "$url")
     local size
     size=$(wc -c < /tmp/smoke_body.json | tr -d ' ')
-    printf "%-88s %s  %s bytes\n" "$url" "$code" "$size"
+    printf "%-88s %s  %s bytes\n" "$method $url" "$code" "$size"
     if [ "$code" != "200" ]; then head -c 300 /tmp/smoke_body.json; echo; fi
 }
 
@@ -21,9 +22,13 @@ check "$BASE/api/comparison?holiday=Zhongqiu"
 check "$BASE/api/comparison?holiday=Zhongqiu&yr=2024"
 check "$BASE/api/top-products?holiday=Zhongqiu&yr=2024&limit=5"
 check "$BASE/api/top-products?holiday=Easter&yr=2024&limit=5"
+check "$BASE/api/pack-override"
 
 echo
 echo "negative tests (expect 400):"
 check "$BASE/api/yoy?holiday=Chuseok"
 check "$BASE/api/comparison?holiday=Easter&yr=2019"
 check "$BASE/api/top-products?holiday=Easter&limit=999"
+check "$BASE/api/pack-override?code=000377&unit=1" PUT
+check "$BASE/api/pack-override?unit=15" PUT
+check "$BASE/api/pack-override" DELETE
