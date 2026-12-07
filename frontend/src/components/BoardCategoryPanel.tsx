@@ -62,10 +62,12 @@ export default function BoardCategoryPanel({ yr }: Props) {
         const maxDays = withTotal.reduce((m, r) => Math.max(m, r.days), 0)
         // 未指定排序时按金额：先说钱从哪来，再看谁涨得多
         const sorted = [...withTotal].sort((a, b) => (sort === 'sales' ? b.total - a.total : b.idx - a.idx))
-        return { sorted, total, maxDays }
+        // 只有部分日期有销售的品类：指数是拿更少的天数平均出来的
+        const partial = sorted.filter((r) => r.days < maxDays)
+        return { sorted, total, maxDays, partial }
     }, [rows, sort])
 
-    const { sorted, total, maxDays } = view
+    const { sorted, total, maxDays, partial } = view
 
     return (
         <div className="board-cat">
@@ -148,6 +150,15 @@ export default function BoardCategoryPanel({ yr }: Props) {
                         })}
                     </tbody>
                 </table>
+            )}
+
+            {/* 只有 hover 才看得懂的符号等于没解释，所以把有问题的品类逐个点名 */}
+            {partial.length > 0 && (
+                <p className="board-cat-note">
+                    <span className="board-cat-mark" aria-hidden="true">†</span>{' '}
+                    {partial.map((r) => `${r.biz_group} ${r.days}/${maxDays}`).join(', ')} — no sales on the other days,
+                    so the index averages fewer days and is only indicative.
+                </p>
             )}
         </div>
     )

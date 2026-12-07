@@ -60,6 +60,8 @@
 .board-cat-num { text-align: right; color: #57606a; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .board-cat-share { color: #8b949e; }
 .board-cat-partial { margin-left: 3px; color: #b45309; }
+.board-cat-note { margin: 0; font-size: 10.5px; line-height: 1.5; color: #a8b1ba; }
+.board-cat-mark { color: #b45309; }
 .board-cat-bar-cell { width: 44%; }
 .board-cat-bar { display: flex; align-items: center; gap: 6px; }
 .board-cat-track { position: relative; flex: 1 1 auto; min-width: 56px; height: 10px; border-radius: 3px; background: #f6f8fa; }
