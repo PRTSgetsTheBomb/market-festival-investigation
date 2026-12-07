@@ -48,6 +48,8 @@ export interface ForecastRow {
     /** POS 图片相对路径，前端拼 IMAGE_BASE 后使用；为空表示这个 SKU 没有图片 */
     image: string | null
     confidence: 'high' | 'low'
+    /** base_qty 的来源：quantile = 按品类分位，last_year = 样本不足时直接取最近一年 */
+    method: 'quantile' | 'last_year'
     outlier: boolean
     actual_qty: number | null
 }
@@ -432,18 +434,24 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     const actual = targetInRange ? await windowQty(target.d_window_start, target.d_window_end) : null
 
     // 显著性：近 N 年里至少 min(2, N) 年的 lift ratio ≥ 1.2
-    const liftRows = await q<{ code: string; n_yrs: number; good: number }>(
+    const liftRows = await q<{ code: string; n_yrs: number; good: number; avg_ratio: number | null }>(
         `SELECT product_code AS code, COUNT(*) AS n_yrs,
-                SUM(CASE WHEN ratio >= 1.2 THEN 1 ELSE 0 END) AS good
+                SUM(CASE WHEN ratio >= 1.2 THEN 1 ELSE 0 END) AS good,
+                AVG(ratio) AS avg_ratio
            FROM c_sku_lift
           WHERE holiday = ? AND yr IN (?)
           GROUP BY product_code`,
         [holiday, historyYears],
     )
     const significant = new Set<string>()
+    const nYears = historyYears.length
     for (const r of liftRows) {
-        const n = Number(r.n_yrs)
-        if (Number(r.good) >= Math.min(2, n)) significant.add(r.code)
+        // 必须每个历史年都有记录：只卖过一年的商品不是"季节性稳定"，而是"样本不足"。
+        // 之前用 min(2, n) 会让单年商品凭一次 ratio 就入选。
+        if (Number(r.n_yrs) < nYears) continue
+        // 方案 B：各年 ratio 的均值 ≥ 1.2，至少一年真的超过 1.2。
+        // 比“每年都要 ≥ 1.2”宽松，避免某个商品只差一点就被整条剔除。
+        if (Number(r.avg_ratio ?? 0) >= 1.2 && Number(r.good) >= 1) significant.add(r.code)
     }
 
     // 汇总所有历史年出现过的 SKU
@@ -498,7 +506,10 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
 
         const qp = quantileFor(info.biz_group, info.name)
         const sorted = [...values].sort((a, b) => a - b)
-        const base = quantile(sorted, qp)
+        // 少于三年的样本，分位插值会被最高那年拉高：quantile([8, 477], P75) = 359.75。
+        // 两年样本直接用最近一年，更接近"这家店明年大概卖多少"。
+        const method: ForecastRow['method'] = values.length >= 3 ? 'quantile' : 'last_year'
+        const base = method === 'quantile' ? quantile(sorted, qp) : values[values.length - 1]
         const predicted = base * (1 + growth)
 
         let outlier = false
@@ -523,37 +534,23 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
         })
     }
 
-    // 箱规 + 报价
-    const packs = await latestPacks(candidates.map((c) => c.code))
-
     let belowMin = 0
-    let withoutPack = 0
-    let manualPack = 0
-    let noPackCost = 0
     let costKnown = 0
     let costUnverified = 0
     const rows: ForecastRow[] = []
     for (const c of candidates) {
-        const pack = packs.get(c.code)
-        const override = packOverrides.get(c.code) ?? null
-        // 人工填写的箱规优先：报价表的数据有明显错误（例如箱规 300 而采购历史算出 15）
-        const unit = override ?? pack?.unit ?? null
-        // 覆盖值不参与报价换算，避免把人工输入当成整箱价再除一次
-        let price = resolveUnitPrice(pack?.price ?? null, override ? null : unit, c.info.last_order_price)
+        // 只按单件：箱规不参与任何计算（订货量、单价、金额），统一用 POS 上次进价。
+        const price = c.info.last_order_price
         let priceCheck: ForecastRow['price_check'] = 'ok'
 
-        // 进货价高于零售价说明这个数字大概率是整箱价，先按箱规折算；折算后仍不合理就标记为不可信
+        // 没有进价，或进价高于零售价（多半是整箱价被当成单件价），都不参与金额汇总
         const retail = c.info.retail_price
-        if (price != null && retail != null && retail > 0 && price > retail) {
-            if (unit && price / unit <= retail) {
-                price = Math.round((price / unit) * 10000) / 10000
-                priceCheck = 'fixed'
-            } else {
-                priceCheck = 'unverified'
-            }
+        if (price == null) {
+            priceCheck = 'unverified'
+        } else if (retail != null && retail > 0 && price > retail) {
+            priceCheck = 'unverified'
         }
-        // 一律整箱：需求向上取整到整箱（没有箱规的仍按件）
-        const order = unit ? Math.ceil(c.predicted / unit) * unit : Math.ceil(c.predicted)
+        const order = Math.ceil(c.predicted)
         if (order < 1) continue
 
         const cost = price == null || priceCheck === 'unverified' ? null : Math.round(order * price * 100) / 100
@@ -565,18 +562,14 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             grossProfit == null || revenue == null || revenue <= 0
                 ? null
                 : Math.round((grossProfit / revenue) * 1000) / 1000
-        // 价格不可信时仍用该价格估算金额，保证"最小金额"过滤是美元口径
-        const amount = cost ?? (price != null ? order * price : order)
-        if (amount < minAmount) {
+        // 没有价格时不能用件数冒充金额，直接跳过（否则 500 件的商品会被当成 500 元通过门槛）
+        const amount = cost ?? (price != null ? order * price : null)
+        if (amount == null || amount < minAmount) {
             belowMin++
             continue
         }
         if (cost != null) costKnown++
         if (priceCheck === 'unverified') costUnverified++
-        if (!unit) withoutPack++
-        if (override) manualPack++
-        // 按件下单意味着这一行的箱数/成本精度都不可靠，单独累计金额让缺口可量化
-        if (!unit) noPackCost += cost ?? 0
 
         rows.push({
             product_code: c.code,
@@ -588,8 +581,8 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             base_qty: Math.round(c.base * 100) / 100,
             predicted_qty: Math.round(c.predicted * 100) / 100,
             order_qty: Math.round(order * 100) / 100,
-            pack_unit: unit,
-            packs: unit ? Math.round((order / unit) * 100) / 100 : null,
+            pack_unit: null,
+            packs: null,
             unit_price: price,
             cost,
             retail_price: retailPrice,
@@ -597,9 +590,10 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             gross_profit: grossProfit,
             margin,
             price_check: priceCheck,
-            pack_source: override ? 'manual' : unit ? 'quote' : 'none',
+            pack_source: 'none',
             image: c.info.image,
             confidence: c.hist.length >= 3 ? 'high' : 'low',
+            method: c.hist.length >= 3 ? 'quantile' : 'last_year',
             outlier: c.outlier,
             actual_qty: c.actual == null ? null : Math.round(c.actual * 100) / 100,
         })
@@ -688,7 +682,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             order_qty: Math.round(totalQty * 100) / 100,
             cost: Math.round(totalCost * 100) / 100,
             cost_known_skus: costKnown,
-            without_pack: withoutPack,
+            without_pack: 0,
         },
         belowMin,
         backtest,
@@ -702,13 +696,13 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             supported: true,
             window: target,
             history_years: historyYears,
-            params: { growth, min_amount: minAmount, limit, sort: params.sort ?? 'order_qty', dir: params.dir ?? 'desc', rounding: 'full_carton' },
+            params: { growth, min_amount: minAmount, limit, sort: params.sort ?? 'order_qty', dir: params.dir ?? 'desc', rounding: 'unit' },
             profit_basis: 'revenue = order qty × retail shelf price; gross profit = revenue − purchase cost. Both sides are GST-inclusive, so the margin % is exact and the dollar figure is pre-GST minus the GST on the margin.',
             totals: {
                 skus: rows.length,
                 groups: groups.length,
                 order_qty: Math.round(totalQty * 100) / 100,
-                packs: Math.round(totalPacks * 100) / 100,
+                packs: 0,
                 cost: Math.round(totalCost * 100) / 100,
                 revenue: Math.round(totalRevenue * 100) / 100,
                 gross_profit: Math.round(totalProfit * 100) / 100,
@@ -716,9 +710,9 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
                 profit_known_skus: profitKnownSkus,
                 cost_known_skus: costKnown,
                 cost_unverified_skus: costUnverified,
-                without_pack: withoutPack,
-                manual_pack: manualPack,
-                no_pack_cost: Math.round(noPackCost * 100) / 100,
+                without_pack: 0,
+                manual_pack: 0,
+                no_pack_cost: 0,
             },
             groups,
             backtest,
