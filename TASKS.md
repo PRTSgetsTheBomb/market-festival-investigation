@@ -41,9 +41,10 @@
 | 14 | Board 骨架 | **done** | 头部四个 pill（仅第一个可用）、5 个 KPI 卡、4 个面板占位 |
 | 15 | KPI 行接真实数据 | **done** | 5 格：revenue $100,443,791、invoices 3,415,312、units 17,542,432（`c_daily_store`）、average basket $29.41（派生）、**gross margin 29.4%**。毛利来自预计算表 `c_sku_margin`（`backend/scripts/sku-margin.sql`）：POS 不记成本，改用「数量 × 最近一次采购价」反推 COGS，并用「采购价 < 实际售价」过滤掉 280 个「整箱价当单件价」的异常行。只报毛利率不报毛利额：成本只覆盖 84.4% 的销售额（余下主要是 MANKEUMI 自营肉类，自产无采购记录），外推会失真。**客户数已移除**：`invoice_head.CustomerCode` 里 59% 的发票是占位码 `000001`（`customer` 表叫 POINTOFSALES），按它去重得到的是会员 ID 数（60,601）而非顾客数，且本任务看商品销量不看客数。 |
 | 16 | 面板 1：节前/中/后销量趋势 | **done** | `/api/trend` 增加可选 `yr` 参数（不传保持旧行为），面板用 `c_calendar` + `c_daily_group` 汇总全店，按 `day_offset` −28…+29 画柱状图，颜色区分 before / during / after，并给出三阶段日均与「during vs before」。默认 2025（快照止于 2026-10-22，2026 圣诞窗口整段在数据外），可切 2023/2024/2025。实测 2025：before $61,533/day、during $76,376/day（+24%）、after $61,869/day。 |
-| 17 | 面板 2：按品类收入 | todo | `c_index_dow` 或 `c_daily_group` |
-| 18 | 面板 3：Top movers | todo | `c_sku_lift`，按 uplift 排序 |
-| 19 | 面板 4：Restock 摘要 | todo | 复用 `/api/forecast` 的 totals |
+| 17 | 面板 2：按品类收入 | **done** | 读 `c_index_dow`（不新增接口，沿用 `/api/comparison?yr=`）。条形以 1.00 为中心左右展开（右=高于平常），列同时给 $/日与占窗口收入比——只画指数会误导：Baby 指数 1.67 但一天只卖 $26。默认按窗口收入排序，可切按指数。`†` 表示该品类只有部分日期有销售（Baby 8/9 天、In-store Food 1/9 天）。实测 2025：10 个品类合计 $687,384，与面板 1 的 during 总额**分毫不差**。`Bakery & Festive` 指数 0.78 是唯一低于平常的组，值得当线索查品类映射。 |
+| 18 | 面板 3：Top movers | **done** | 读 `c_sku_lift`，`/api/top-products` 新增 `dir`（asc=按降幅）与 `min_during`（默认 0，不改旧行为），meta 增 `totals`（净增量/涨跌家数）。前端默认「涨」看补货名单、「跌」看该清的货——后者现有 Restock 页面完全看不到。门槛取 $100（即 `flag='small'` 的边界），否则 8,810 行里 5,949 行小额波动会把榜单塞满。实测 2025：1,443 个 SKU 净增 **+$149,951**，1,135 涨 / 307 跌；跌得最多的是大米与白菜、泡菜（节日买肉买酒不买主食），涨的是 MANKEUMI 肉与烧酒。 |
+| 19 | 面板 4：Restock 摘要 | todo | 复用 `/api/forecast` 的 totals。**暂缓**：Restock 已有整页，面板里再放一份是重复；等等店主定内容。 |
+| 19b | 年份切换上移 | **done** | 三个面板各挂一个年份切换太吵，改为 Board 头部统一（`2023 / 2024 / 2025`），三个面板共用同一个 `yr`。 |
 | 20 | 分区 tab 的内容定义 | todo | Returns / Promotions / Shipment 三块需要先确认数据是否支持，否则改成我们有的分区 |
 | 21 | 合并三个标签页 | **done** | 顶部只剩 Board 一个标签；Analysis 的四张图与 Restock plan 都挂在同一页上（Board 骨架 → 分析区 → Restock） |
 | 22 | 把分析区搬进面板 | todo | 现在占位面板在上、真实图表在下，出现"空框在前"。应把 yoy / 日序列 / 品类 / Top 商品分别放进四个面板，删掉下面重复的 section |

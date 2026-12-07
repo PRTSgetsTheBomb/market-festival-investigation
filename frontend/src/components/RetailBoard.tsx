@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { api, type SummaryRow } from '../api'
 import { money, num } from '../format'
 import BoardPhasePanel from './BoardPhasePanel'
+import BoardCategoryPanel from './BoardCategoryPanel'
+import BoardMoversPanel from './BoardMoversPanel'
 import '../styles/RetailBoard.css'
 
 interface BoardTab {
@@ -11,13 +13,18 @@ interface BoardTab {
 }
 
 /** 参照 COO / STC 给的参考版面：顶部标题 + 分区 tab，一行 KPI，2×2 面板。
- *  面板 1 已接 /api/trend，其余三个仍是占位。 */
+ *  面板 1–3 已接真实数据，面板 4 仍是占位。 */
 const BOARD_TABS: BoardTab[] = [
     { id: 'revenue', label: 'Revenue & Profit/Loss Performance', ready: true },
     { id: 'returns', label: 'Returns & Revenue Leakage', ready: false },
     { id: 'promotions', label: 'Promotions Effectiveness', ready: false },
     { id: 'delivery', label: 'Shipment & Delivery Analysis', ready: false },
 ]
+
+/** 三个面板看的是同一个年份：放在头部统一切换，省得每个面板各挂一个下拉框。
+ *  快照止于 2026-10-22，2026 圣诞窗口整段在数据之外，所以给到 2025。 */
+const YEARS = [2023, 2024, 2025] as const
+const DEFAULT_YEAR = 2025
 
 const PANELS = [
     { id: 'phase', title: 'Before / during / after the holiday', note: 'daily sales aligned on the holiday day (c_calendar + c_daily_store)' },
@@ -28,6 +35,7 @@ const PANELS = [
 
 export default function RetailBoard() {
     const [summary, setSummary] = useState<SummaryRow | null>(null)
+    const [yr, setYr] = useState<number>(DEFAULT_YEAR)
 
     useEffect(() => {
         let cancelled = false
@@ -71,8 +79,8 @@ export default function RetailBoard() {
                     <h2 className="board-title">Christmas Retail Sales &amp; Marketing Analysis</h2>
                     <p className="board-sub">
                         {summary
-                            ? `snapshot ${summary.d_start} – ${summary.d_end} · 3 of 4 panels still placeholders`
-                            : 'skeleton layout · 2022-12-01 – 2026-10-22 · 3 of 4 panels still placeholders'}
+                            ? `snapshot ${summary.d_start} – ${summary.d_end} · 1 of 4 panels still a placeholder`
+                            : 'skeleton layout · 2022-12-01 – 2026-10-22 · 1 of 4 panels still a placeholder'}
                     </p>
                 </div>
                 <div className="board-head-right">
@@ -89,8 +97,23 @@ export default function RetailBoard() {
                             </button>
                         ))}
                     </nav>
-                    <span className="board-range">
-                        {summary ? `${summary.d_start} → ${summary.d_end}` : '2022-12-01 → 2026-10-22'}
+                    <span className="board-meta">
+                        <span className="board-years" role="group" aria-label="Snapshot year">
+                            {YEARS.map((y) => (
+                                <button
+                                    key={y}
+                                    type="button"
+                                    className={y === yr ? 'board-year is-active' : 'board-year'}
+                                    aria-pressed={y === yr}
+                                    onClick={() => setYr(y)}
+                                >
+                                    {y}
+                                </button>
+                            ))}
+                        </span>
+                        <span className="board-range">
+                            {summary ? `${summary.d_start} → ${summary.d_end}` : '2022-12-01 → 2026-10-22'}
+                        </span>
                     </span>
                 </div>
             </header>
@@ -109,7 +132,11 @@ export default function RetailBoard() {
                     <article key={p.id} className="board-panel">
                         <h3 className="board-panel-title">{p.title}</h3>
                         {p.id === 'phase' ? (
-                            <BoardPhasePanel />
+                            <BoardPhasePanel yr={yr} />
+                        ) : p.id === 'category' ? (
+                            <BoardCategoryPanel yr={yr} />
+                        ) : p.id === 'movers' ? (
+                            <BoardMoversPanel yr={yr} />
                         ) : (
                             <div className="board-placeholder">
                                 <span className="board-placeholder-dot" aria-hidden="true" />

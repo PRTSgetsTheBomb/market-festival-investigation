@@ -5,13 +5,10 @@ import Chart from './Chart'
 import { money, num } from '../format'
 
 /** 面板 1：节前 / 节中 / 节后的每日销售额，按 day_offset 对齐到节日。
- *  数据来自 /api/trend（c_calendar + c_daily_group 按天汇总成全店）。 */
+ *  数据来自 /api/trend（c_calendar + c_daily_group 按天汇总成全店）。
+ *  年份由 Board 头部统一切换，三个面板看的是同一个年份。 */
 
 const HOLIDAY = 'Christmas & New Year'
-
-/** 快照到 2026-10-22 为止，2026 的圣诞窗口整段在数据之外，所以取 2025。 */
-const DEFAULT_YEAR = 2025
-const YEARS = [2023, 2024, 2025] as const
 
 const PHASES = [
     { key: 'before', label: 'Before', color: '#94a3b8' },
@@ -39,8 +36,7 @@ function summarise(rows: TrendRow[]): PhaseStat[] {
     })
 }
 
-export default function BoardPhasePanel() {
-    const [yr, setYr] = useState<number>(DEFAULT_YEAR)
+export default function BoardPhasePanel({ yr }: { yr: number }) {
     const [rows, setRows] = useState<TrendRow[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
@@ -136,24 +132,9 @@ export default function BoardPhasePanel() {
 
     return (
         <div className="board-phase">
-            <div className="board-phase-head">
-                <span className="board-phase-sub">
-                    {HOLIDAY} {yr} · {rows.length} days
-                </span>
-                <span className="board-phase-years" role="group" aria-label="Snapshot year">
-                    {YEARS.map((y) => (
-                        <button
-                            key={y}
-                            type="button"
-                            className={y === yr ? 'board-year is-active' : 'board-year'}
-                            aria-pressed={y === yr}
-                            onClick={() => setYr(y)}
-                        >
-                            {y}
-                        </button>
-                    ))}
-                </span>
-            </div>
+            <span className="board-phase-sub">
+                {HOLIDAY} {yr} · {rows.length} days
+            </span>
 
             {error && <p className="board-phase-error">{error}</p>}
             {loading && rows.length === 0 && <p className="board-phase-loading">loading…</p>}

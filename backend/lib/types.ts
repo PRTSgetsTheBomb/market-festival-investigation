@@ -38,6 +38,14 @@ export interface YoyRow {
     qty: number
 }
 
+// 一批 SKU 的增量合计（爆款榜与掉队榜共用口径）
+export interface UpliftTotalRow {
+    skus: number
+    skus_up: number
+    skus_down: number
+    net_uplift: number
+}
+
 // 基线：节期之前那段普通日子的日均销售额
 export interface BaselineRow {
     yr: number

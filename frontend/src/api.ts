@@ -233,6 +233,14 @@ export interface SummaryRow {
     d_end: string
 }
 
+/** /api/top-products 的 meta.totals：同一批 SKU 的增量合计 */
+export interface UpliftTotals {
+    skus: number
+    skus_up: number
+    skus_down: number
+    net_uplift: number
+}
+
 export const api = {
     summary: () => get<SummaryRow>('/summary', {}),
     yoy: (holiday: string, bizGroup?: string) =>
@@ -247,8 +255,15 @@ export const api = {
     comparison: (holiday: string, yr?: number) =>
         get<ComparisonRow>('/comparison', { holiday, yr }),
 
-    topProducts: (holiday: string, yr: number, limit = 20) =>
-        get<TopProductRow>('/top-products', { holiday, yr, limit }),
+    topProducts: (holiday: string, yr: number, limit = 20, dir: 'asc' | 'desc' = 'desc', minDuring = 0) =>
+        get<TopProductRow>('/top-products', {
+            holiday,
+            yr,
+            limit,
+            dir,
+            // 0 表示不设门槛，别把 min_during=0 发过去，省得后端当成显式条件
+            min_during: minDuring > 0 ? minDuring : undefined,
+        }),
 
     forecast: (
         holiday: string,

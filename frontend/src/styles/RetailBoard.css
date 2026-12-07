@@ -9,6 +9,8 @@
 .board-pill--on { background: #1f2328; border-color: #1f2328; color: #fff; }
 .board-pill:disabled { cursor: not-allowed; color: #a8b1ba; background: #f6f8fa; }
 .board-range { font-size: 11px; color: #8b949e; border: 1px solid #e3e6e9; border-radius: 6px; padding: 3px 8px; background: #fff; }
+/* 年份切换放在头部，三个面板共用；区间标签排在它右边 */
+.board-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .board-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
 .board-kpi { border: 1px solid #e3e6e9; border-radius: 10px; background: #fff; padding: 12px 14px; }
 .board-kpi-value { font-size: 20px; font-weight: 650; color: #1f2328; font-variant-numeric: tabular-nums; line-height: 1.2; }
@@ -21,9 +23,8 @@
 
 /* 面板 1：节前 / 节中 / 节后趋势 */
 .board-phase { display: flex; flex-direction: column; gap: 8px; }
-.board-phase-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .board-phase-sub { font-size: 11.5px; color: #8b949e; font-variant-numeric: tabular-nums; }
-.board-phase-years { display: inline-flex; border: 1px solid #d8dee4; border-radius: 7px; overflow: hidden; }
+.board-years { display: inline-flex; border: 1px solid #d8dee4; border-radius: 7px; overflow: hidden; }
 .board-year { padding: 2px 9px; border: none; background: #fff; color: #57606a; font: inherit; font-size: 11px; line-height: 1.7; cursor: pointer; }
 .board-year + .board-year { border-left: 1px solid #d8dee4; }
 .board-year:hover { background: #f6f8fa; }
@@ -42,6 +43,45 @@
 .board-phase-stat-sub { color: #a8b1ba; font-size: 10px; }
 .board-phase-stat--uplift { margin-left: auto; }
 .board-phase-stat--uplift .board-phase-stat-value { color: #b45309; }
+
+/* 面板 2 与面板 3 共用的头行：说明文字 + 排序/方向切换 */
+.board-cat { display: flex; flex-direction: column; gap: 6px; }
+.board-cat-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.board-cat-sub { font-size: 11.5px; color: #8b949e; font-variant-numeric: tabular-nums; }
+
+/* 面板 2：品类指数。条形以 1.00 为中心左右展开，所以金额与占比必须同列展示 */
+.board-cat-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.board-cat-table thead th { padding: 0 0 4px; border-bottom: 1px solid #eef1f3; font-size: 10px; font-weight: 500; color: #a8b1ba; text-align: left; text-transform: uppercase; letter-spacing: 0.02em; }
+.board-cat-table thead th.board-cat-num { text-align: right; }
+.board-cat-table tbody th { max-width: 130px; padding: 3px 8px 3px 0; font-weight: 500; color: #1f2328; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-cat-table tbody td { padding: 3px 0 3px 8px; vertical-align: middle; }
+.board-cat-table tbody tr + tr th,
+.board-cat-table tbody tr + tr td { border-top: 1px solid #f6f8fa; }
+.board-cat-num { text-align: right; color: #57606a; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.board-cat-share { color: #8b949e; }
+.board-cat-partial { margin-left: 3px; color: #b45309; }
+.board-cat-bar-cell { width: 44%; }
+.board-cat-bar { display: flex; align-items: center; gap: 6px; }
+.board-cat-track { position: relative; flex: 1 1 auto; min-width: 56px; height: 10px; border-radius: 3px; background: #f6f8fa; }
+.board-cat-fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+.board-cat-fill.is-hot { background: #d9480f; }
+.board-cat-fill.is-warm { background: #f08c00; }
+.board-cat-fill.is-cold { background: #adb5bd; }
+/* 1.00 基准线画在填充之上，才不会被条形盖住 */
+.board-cat-track::after { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: #d8dee4; }
+.board-cat-idx { width: 32px; text-align: right; color: #1f2328; font-variant-numeric: tabular-nums; }
+
+/* 面板 3：Top movers */
+.board-movers { display: flex; flex-direction: column; gap: 6px; }
+.board-mover-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.board-mover-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 78px; gap: 8px; align-items: baseline; padding: 3px 0; font-size: 11px; }
+.board-mover-row + .board-mover-row { border-top: 1px solid #f6f8fa; }
+.board-mover-name { color: #1f2328; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board-mover-value { font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
+.board-mover-value.is-up { color: #1a7f37; }
+.board-mover-value.is-down { color: #b42318; }
+.board-mover-meta { color: #8b949e; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.board-mover-flag { margin-left: 6px; padding: 0 4px; border: 1px solid #e3e6e9; border-radius: 3px; font-size: 9.5px; color: #a8b1ba; }
 
 @media (max-width: 900px) {
   .board-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }

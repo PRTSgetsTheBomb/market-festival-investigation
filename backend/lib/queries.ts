@@ -1,5 +1,5 @@
 import { q, run } from './db'
-import type { BaselineRow, ComparisonRow, PackOverrideRow, TopProductRow, TrendRow, YoyRow } from './types'
+import type { BaselineRow, ComparisonRow, PackOverrideRow, TopProductRow, TrendRow, UpliftTotalRow, YoyRow } from './types'
 
 // 定义常用表名，方便统一修改
 const CAL = 'c_calendar'
@@ -65,8 +65,26 @@ export async function getComparison(holiday: string, yr?: number): Promise<Compa
     )
 }
 
-/** 获取节假日期间销量增长最多的商品明细 */
-export async function getTopProducts(holiday: string, yr: number, limit: number): Promise<TopProductRow[]> {
+/**
+ * 获取节假日期间销量变动最大的商品明细。
+ * dir = 'desc' 是按增量排的爆款，'asc' 是按降幅排的掉队商品（今年别再压货的名单）。
+ * minDuring 用来挡掉窗口内只卖了几十块的 SKU：c_sku_lift 里 8,810 行有 5,949 行是 flag='small'
+ * （窗口销售额 ≤ $100），它们按绝对增量排不出内容，只会把榜单填满。
+ */
+export async function getTopProducts(
+    holiday: string,
+    yr: number,
+    limit: number,
+    dir: 'asc' | 'desc' = 'desc',
+    minDuring = 0,
+): Promise<TopProductRow[]> {
+    const params: unknown[] = [holiday, yr]
+    let extra = ''
+    if(minDuring > 0) {
+        extra = ' AND l.during_sales >= ?'
+        params.push(minDuring)
+    }
+    params.push(limit)
     return q<TopProductRow> (
         // 分类用 c_category_map 映射成和 c_daily_group 同一套 biz_group，
         // 这样 Top products 的 category 能和 Category index 的柱子对上；
@@ -83,11 +101,38 @@ export async function getTopProducts(holiday: string, yr: number, limit: number)
         FROM c_sku_lift l
         LEFT JOIN product p ON p.ProductCode = l.product_code
         LEFT JOIN c_category_map m ON m.category_name = p.CategoryName
-        WHERE l.holiday = ? AND l.yr = ?
-        ORDER BY l.uplift DESC
+        WHERE l.holiday = ? AND l.yr = ?${extra}
+        ORDER BY l.uplift ${dir === 'asc' ? 'ASC' : 'DESC'}
         LIMIT ?`,
-        [holiday, yr, limit],
+        params,
     )
+}
+
+/**
+ * 同一批 SKU 的增量总和：回答「这个节日到底多卖了多少」。
+ * 和 Top products 用同一个 minDuring，保证标题里的数字和下面列表的口径一致。
+ */
+export async function getUpliftTotals(
+    holiday: string,
+    yr: number,
+    minDuring = 0,
+): Promise<UpliftTotalRow> {
+    const params: unknown[] = [holiday, yr]
+    let extra = ''
+    if(minDuring > 0) {
+        extra = ' AND during_sales >= ?'
+        params.push(minDuring)
+    }
+    const [row] = await q<UpliftTotalRow>(
+        `SELECT COUNT(*) AS skus,
+                SUM(uplift > 0) AS skus_up,
+                SUM(uplift < 0) AS skus_down,
+                ROUND(SUM(uplift), 2) AS net_uplift
+           FROM c_sku_lift
+          WHERE holiday = ? AND yr = ?${extra}`,
+        params,
+    )
+    return row ?? { skus: 0, skus_up: 0, skus_down: 0, net_uplift: 0 }
 }
 
 /** 获取同比（YoY）曲线。如果传了 bizGroup，则实时聚合；否则读现成的视图。 */
