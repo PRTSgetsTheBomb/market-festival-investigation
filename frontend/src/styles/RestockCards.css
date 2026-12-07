@@ -225,32 +225,36 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 迷你图跟在年份前面，一行放下；空间不够时年份省略而不是换行 */
+/* 迷你图 + 每年的销量。年份多于两个时一行放不下，让它整组换行到下一行，
+   绝不能压缩年份：flex 子项默认可收缩，压完 text-overflow 会把 "6,585" 截成 "6,58…" */
 .sku-card-hist {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 10px;
   margin: 0;
   font-size: 11px;
   line-height: 1.5;
   color: #8b949e;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
 }
 
 .sku-card-hist > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sku-card-hist {
-  color: #8b949e;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .sku-card-hist b {
   font-weight: 600;
   color: #57606a;
+}
+
+/* 迷你折线本身看不出是什么，给个标签，颜色压到最淡以免和销量数字抢注意力 */
+.sku-trend-label {
+  flex: 0 0 auto;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: #a8b0b8;
 }
 
 .sku-card-flags {
@@ -321,27 +325,8 @@
   color: #8b949e;
 }
 
-.sku-margin {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sku-margin-track {
-  flex: 0 0 72px;
-  height: 6px;
-  border-radius: 3px;
-  background: #e6ebf1;
-  overflow: hidden;
-}
-
-.sku-margin-fill {
-  height: 100%;
-  border-radius: 3px;
-  background: #0f8a5f;
-}
-
 .sku-margin-text {
+  margin: 0;
   font-size: 11px;
   color: #57606a;
   font-variant-numeric: tabular-nums;

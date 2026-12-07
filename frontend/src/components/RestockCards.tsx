@@ -66,6 +66,11 @@ function Flags({ row, historyYears }: { row: ForecastRow; historyYears: number }
                     outlier
                 </span>
             )}
+            {row.method === 'last_year' && (
+                <span className="sku-chip" title="Only two years of history: the estimate is last year's window, not a quantile.">
+                    last year basis
+                </span>
+            )}
             {row.price_check === 'unverified' && (
                 <span className="sku-chip sku-chip--warn" title="The purchase price is above retail even after dividing by the pack size, so the cost is left out of the total.">
                     check price
@@ -73,12 +78,6 @@ function Flags({ row, historyYears }: { row: ForecastRow; historyYears: number }
             )}
         </>
     )
-}
-
-/** 成本占收入的比例，用来画那条进度条；没有收入时返回 0 */
-function costSharePct(r: ForecastRow): number {
-    if (!r.revenue || r.cost == null || r.revenue <= 0) return 0
-    return Math.max(4, Math.min(100, (r.cost / r.revenue) * 100))
 }
 
 /** 毛利率 + 毛利的合成文案，缺一个就只显示有的那个 */
@@ -195,16 +194,11 @@ export default function RestockCards({ rows, historyYears, groups, sortLabel, on
                                         </div>
                                     </div>
 
-                                    <div className="sku-margin">
-                                        <div className="sku-margin-track">
-                                            <div className="sku-margin-fill" style={{ width: costSharePct(r) + "%" }} />
-                                        </div>
-                                            <span className="sku-margin-text">{marginLabel(r)}</span>
-                                    </div>
+                                    <p className="sku-margin-text">{marginLabel(r)}</p>
 
                                     <p className="sku-qty">
                                         {num(r.order_qty)} units
-                                        {r.packs != null && ` · ${num(r.packs, r.packs < 10 ? 1 : 0)} cartons`}
+                                        {r.packs != null && ` · ≈ ${num(r.packs, r.packs < 10 ? 1 : 0)} cartons`}
                                     </p>
 
                                     <p className="sku-card-hist">
@@ -212,10 +206,10 @@ export default function RestockCards({ rows, historyYears, groups, sortLabel, on
                                             'not sold in this window before'
                                         ) : (
                                             <>
+                                                {r.hist.length >= 2 && <span className="sku-trend-label">sales trend</span>}
                                                 <Spark values={r.hist.map((h) => h.qty)} />
-                                                {r.hist.map((h, i) => (
+                                                {r.hist.map((h) => (
                                                     <span key={h.yr}>
-                                                        {i > 0 && ' · '}
                                                         {h.yr} <b>{num(h.qty)}</b>
                                                     </span>
                                                 ))}

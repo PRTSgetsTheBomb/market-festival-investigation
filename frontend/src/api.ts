@@ -73,6 +73,8 @@ export interface ForecastRow {
     /** POS 图片相对路径（/images/<guid>_blob）；文件不在数据库里，配 VITE_IMAGE_BASE 才能加载 */
     image: string | null
     confidence: 'high' | 'low'
+    /** base_qty 的来源：分位 or 最近一年 */
+    method: 'quantile' | 'last_year'
     outlier: boolean
     actual_qty: number | null
 }

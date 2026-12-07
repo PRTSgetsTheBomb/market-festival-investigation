@@ -40,7 +40,7 @@ function toCsv(rows: ForecastRow[], meta: ForecastMeta): string {
     const header = [
         'product_code', 'name', 'biz_group', 'category',
         ...years.map((y) => `qty_${y}`),
-        'quantile', 'predicted_qty', 'order_qty', 'pack_unit', 'packs',
+        'quantile', 'predicted_qty', 'order_qty', 
         'unit_price', 'cost', 'retail_price', 'revenue', 'gross_profit', 'margin_pct',
         'confidence', 'outlier', 'actual_qty',
     ]
@@ -54,7 +54,7 @@ function toCsv(rows: ForecastRow[], meta: ForecastMeta): string {
         lines.push([
             r.product_code, r.name ?? '', r.biz_group, r.category ?? '',
             ...years.map((y) => histMap.get(y) ?? 0),
-            r.quantile, r.predicted_qty, r.order_qty, r.pack_unit ?? '', r.packs ?? '',
+            r.quantile, r.predicted_qty, r.order_qty, 
             r.unit_price ?? '', r.cost ?? '', r.retail_price ?? '', r.revenue ?? '',
             r.gross_profit ?? '', r.margin == null ? '' : Math.round(r.margin * 1000) / 10,
             r.confidence, r.outlier ? 'outlier' : '', r.actual_qty ?? '',
@@ -117,7 +117,6 @@ const CARD_SORTS = [
     { key: 'order_qty', label: 'most units', kind: 'num' },
     { key: 'gross_profit', label: 'most profit', kind: 'num' },
     { key: 'margin', label: 'best margin', kind: 'num' },
-    { key: 'packs', label: 'most cartons', kind: 'num' },
     { key: 'name', label: 'name A–Z', kind: 'text' },
 ] as const
 
@@ -552,8 +551,6 @@ export default function RestockPlan() {
                                     {years.map((y) => <col key={y} className="col-hist" />)}
                                     <col className="col-quantile" />
                                     <col className="col-order" />
-                                    <col className="col-pack" />
-                                    <col className="col-carton" />
                                     <col className="col-unit" />
                                     <col className="col-cost" />
                                     <col className="col-retail" />
@@ -571,8 +568,6 @@ export default function RestockPlan() {
                                         {years.map((y) => renderSortTh(`hist_${y}`, String(y), 'num'))}
                                         {renderSortTh('quantile', 'quantile', 'num')}
                                         {renderSortTh('order_qty', 'recommended', 'num')}
-                                        {renderSortTh('pack_unit', 'pack size', 'num')}
-                                        {renderSortTh('packs', 'cartons', 'num')}
                                         {renderSortTh('unit_price', 'unit cost', 'num')}
                                         {renderSortTh('cost', 'cost', 'num')}
                                         {renderSortTh('retail_price', 'retail', 'num')}
@@ -596,25 +591,6 @@ export default function RestockPlan() {
                                             ))}
                                             <td className="num">P{r.quantile * 100}</td>
                                             <td className="num"><b>{num(r.order_qty)}</b></td>
-                                            <td className="num">
-                                                <input
-                                                    key={`${r.product_code}:${r.pack_unit ?? 0}:${r.pack_source}:${packRevision}`}
-                                                    className={r.pack_source === 'manual' ? 'pack-input pack-input--manual' : 'pack-input'}
-                                                    type="number"
-                                                    min={PACK_MIN}
-                                                    max={PACK_MAX}
-                                                    step={1}
-                                                    defaultValue={r.pack_unit ?? ''}
-                                                    placeholder="per unit"
-                                                    aria-label={`Pack size for ${r.product_code}`}
-                                                    title="Units per carton. Blank means one unit at a time. Saved to the database and reused for every holiday."
-                                                    onBlur={(e) => commitPack(r.product_code, e.target.value)}
-                                                    onKeyDown={(e) => {
-                                                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-                                                    }}
-                                                />
-                                            </td>
-                                            <td className="num">{num(r.packs, 2)}</td>
                                             <td className="num">{r.unit_price == null ? '—' : `$${r.unit_price.toFixed(2)}`}</td>
                                             <td className="num">{money(r.cost)}</td>
                                             <td className="num">{r.retail_price == null ? '—' : `$${r.retail_price.toFixed(2)}`}</td>
@@ -622,17 +598,8 @@ export default function RestockPlan() {
                                             <td className="num">{r.margin == null ? '—' : `${Math.round(r.margin * 100)}%`}</td>
                                             <td>
                                                 {r.confidence === 'low' && <span className="restock-badge restock-badge-low">low sample</span>}
+                                                {r.method === 'last_year' && <span className="restock-badge">last year basis</span>}
                                                 {r.outlier && <span className="restock-badge restock-badge-outlier">outlier</span>}
-                                                {!r.pack_unit && (
-                                                    <span className="restock-badge restock-badge-price" title="No reliable pack size from the supplier quote, so this line is ordered per unit. Type the units per carton into the pack size cell to fix it.">
-                                                        per unit
-                                                    </span>
-                                                )}
-                                                {r.pack_source === 'manual' && (
-                                                    <span className="restock-badge restock-badge-manual" title="Pack size entered by hand and saved to the database; it overrides the supplier quote.">
-                                                        manual pack
-                                                    </span>
-                                                )}
                                                 {r.price_check === 'unverified' && (
                                                     <span className="restock-badge restock-badge-price" title="Unit cost still exceeds the retail price after dividing by pack size; cost is left out of the total">
                                                         price?

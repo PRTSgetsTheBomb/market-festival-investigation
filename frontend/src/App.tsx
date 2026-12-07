@@ -13,6 +13,7 @@ import TrendChart from './components/TrendChart'
 import ComparisonChart from './components/ComparisonChart'
 import ProductTable from './components/ProductTable'
 import RestockPlan from './components/RestockPlan'
+import RetailBoard from './components/RetailBoard'
 import YearFallback from './components/YearFallback'
 import './styles/App.css'
 
@@ -72,10 +73,7 @@ function holidayYear(d: string, dayOffset: number): number {
 }
 
 // 页签定义；顺序即方向键的移动顺序
-const TABS = [
-  { id: 'analysis', label: 'Analysis' },
-  { id: 'restock', label: 'Restock plan' },
-] as const
+const TABS = [{ id: 'board', label: 'Board' }] as const
 
 type TabId = (typeof TABS)[number]['id']
 
@@ -85,11 +83,15 @@ const TAB_KEY = 'app.tab'
 function readTab(): TabId {
   try {
     const saved = sessionStorage.getItem(TAB_KEY)
-    return TABS.some((t) => t.id === saved) ? (saved as TabId) : 'analysis'
+    return TABS.some((t) => t.id === saved) ? (saved as TabId) : 'board'
   } catch {
-    return 'analysis'
+    return 'board'
   }
 }
+
+// 旧的分析区（筛选 + 四张图 + Restock）整体保留，只是不再渲染。
+// 需要临时对照时把它改成 true 即可，不用去翻 git 历史。
+const SHOW_LEGACY = false
 
 export default function App() {
   // 全页共用一套上下文：
@@ -170,32 +172,11 @@ export default function App() {
         snapshot: 2022-12-01 - 2026-10-22 · index 1.00 = a normal day of that weekday
       </p>
 
-      <div className='tabs' role='tablist' aria-label='Views'>
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type='button'
-            role='tab'
-            id={`tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls={`panel-${t.id}`}
-            // 只有当前 tab 在 Tab 序列里，切换靠方向键 —— 这是 ARIA tabs 的标准模式
-            tabIndex={tab === t.id ? 0 : -1}
-            className={tab === t.id ? 'tab tab-active' : 'tab'}
-            onClick={() => setTab(t.id)}
-            onKeyDown={(e) => onTabKey(e, t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+        <div role='tabpanel' id='panel-board' aria-labelledby='tab-board'>
+          <RetailBoard />
 
-      {tab === 'restock' ? (
-        <div role='tabpanel' id='panel-restock' aria-labelledby='tab-restock'>
-          <RestockPlan />
-        </div>
-      ) : (
-        <div role='tabpanel' id='panel-analysis' aria-labelledby='tab-analysis'>
+          {SHOW_LEGACY && (
+            <>
           <TopBar
             holiday={holiday}
             bizGroup={bizGroup}
@@ -338,8 +319,10 @@ export default function App() {
               )}
             </section>
           </div>
+          <RestockPlan />
+            </>
+          )}
         </div>
-      )}
     </main>
   )
 }

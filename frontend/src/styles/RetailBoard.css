@@ -1,0 +1,25 @@
+.board { margin-top: 8px; }
+
+.board-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; }
+.board-title { margin: 0; font-size: 18px; font-weight: 650; color: #1f2328; }
+.board-sub { margin: 4px 0 0; font-size: 11.5px; color: #8b949e; }
+.board-head-right { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.board-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+.board-pill { padding: 5px 12px; border: 1px solid #d8dee4; border-radius: 999px; background: #fff; color: #57606a; font-size: 11.5px; cursor: pointer; }
+.board-pill--on { background: #1f2328; border-color: #1f2328; color: #fff; }
+.board-pill:disabled { cursor: not-allowed; color: #a8b1ba; background: #f6f8fa; }
+.board-range { font-size: 11px; color: #8b949e; border: 1px solid #e3e6e9; border-radius: 6px; padding: 3px 8px; background: #fff; }
+.board-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.board-kpi { border: 1px solid #e3e6e9; border-radius: 10px; background: #fff; padding: 12px 14px; }
+.board-kpi-value { font-size: 20px; font-weight: 650; color: #1f2328; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.board-kpi-label { margin-top: 4px; font-size: 11px; color: #8b949e; }
+.board-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.board-panel { border: 1px solid #e3e6e9; border-radius: 10px; background: #fff; padding: 12px 14px 14px; min-height: 240px; display: flex; flex-direction: column; gap: 10px; }
+.board-panel-title { margin: 0; font-size: 13px; font-weight: 650; color: #1f2328; }
+.board-placeholder { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border: 1px dashed #d8dee4; border-radius: 8px; background: #fbfcfd; color: #8b949e; font-size: 11.5px; text-align: center; padding: 16px; }
+.board-placeholder-dot { width: 6px; height: 6px; border-radius: 50%; background: #d0d7de; }
+
+@media (max-width: 900px) {
+  .board-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .board-grid { grid-template-columns: minmax(0, 1fr); }
+}
