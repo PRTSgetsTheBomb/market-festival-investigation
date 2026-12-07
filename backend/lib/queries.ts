@@ -178,3 +178,46 @@ export async function upsertPackOverride(
 export async function deletePackOverride(productCode: string): Promise<number> {
     return run(`DELETE FROM ${PACK_OVERRIDE} WHERE product_code = ?`, [productCode])
 }
+export interface SummaryRow {
+    revenue: number
+    units: number
+    orders: number
+    gross_profit: number | null
+    d_start: string
+    d_end: string
+}
+
+/**
+ * 快照期内的门店级汇总，全部来自 c_daily_store（8.5 万行，很快）。
+ * 不做「客户数」：`invoice_head.CustomerCode` 里 59% 的发票指向占位码 000001
+ * （customer 表里叫 POINTOFSALES），按它去重数出来的是「会员 ID 数」而不是顾客数，
+ * 而本任务看的是商品销量，所以这一格直接不出。
+ * 毛利没有来源：invoice_head.TotalCost 与 invoice_item.UnitCost 全为 NULL。
+ */
+const SUMMARY_CACHE = Symbol.for('market.summary')
+
+export async function getSummary(): Promise<SummaryRow> {
+    const store = globalThis as unknown as { [SUMMARY_CACHE]?: { at: number; value: SummaryRow } }
+    const cached = store[SUMMARY_CACHE]
+    if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.value
+
+    const rows = await q<SummaryRow>(
+        `SELECT ROUND(SUM(sales), 2) AS revenue,
+                ROUND(SUM(qty), 2)   AS units,
+                SUM(invoices)        AS orders,
+                MIN(d) AS d_start,
+                MAX(d) AS d_end
+           FROM c_daily_store`,
+    )
+    const r = rows[0]
+    const value: SummaryRow = {
+        revenue: Number(r?.revenue ?? 0),
+        units: Number(r?.units ?? 0),
+        orders: Number(r?.orders ?? 0),
+        gross_profit: null,
+        d_start: String(r?.d_start ?? ""),
+        d_end: String(r?.d_end ?? ""),
+    }
+    store[SUMMARY_CACHE] = { at: Date.now(), value }
+    return value
+}

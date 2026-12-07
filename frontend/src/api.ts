@@ -220,7 +220,17 @@ export interface PackOverrideRow {
     updated_at: string
 }
 
+export interface SummaryRow {
+    revenue: number
+    units: number
+    orders: number
+    gross_profit: number | null
+    d_start: string
+    d_end: string
+}
+
 export const api = {
+    summary: () => get<SummaryRow>('/summary', {}),
     yoy: (holiday: string, bizGroup?: string) =>
         get<YoyRow>('/yoy', { holiday, biz_group: bizGroup }),
 

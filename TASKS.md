@@ -39,7 +39,7 @@
 | # | 任务 | 状态 | 说明 |
 |---|---|---|---|
 | 14 | Board 骨架 | **done** | 头部四个 pill（仅第一个可用）、5 个 KPI 卡、4 个面板占位 |
-| 15 | KPI 行接真实数据 | todo | Total revenue / gross profit / orders / customers / units：来自 `c_daily_store`（订单数、客流字段待确认） |
+| 15 | KPI 行接真实数据 | **done** | 已接 4 项 + 1 项派生：revenue $100,443,791、invoices 3,415,312、units 17,542,432 来自 `c_daily_store`；average basket = revenue ÷ invoices = $29.41。**gross profit 缺**：`invoice_head.TotalCost` 与 `invoice_item.UnitCost` 全为 NULL，POS 没记成本。**客户数已移除**：`invoice_head.CustomerCode` 里 59% 的发票是占位码 `000001`（`customer` 表叫 POINTOFSALES），按它去重得到的是会员 ID 数（60,601）而非顾客数，且本任务看商品销量不看客数。 |
 | 16 | 面板 1：节前/中/后销量趋势 | todo | `c_calendar` + `c_daily_store`，按 day_offset 对齐 |
 | 17 | 面板 2：按品类收入 | todo | `c_index_dow` 或 `c_daily_group` |
 | 18 | 面板 3：Top movers | todo | `c_sku_lift`，按 uplift 排序 |

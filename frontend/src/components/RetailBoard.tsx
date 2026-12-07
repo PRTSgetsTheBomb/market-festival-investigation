@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react'
+import { api, type SummaryRow } from '../api'
+import { money, num } from '../format'
 import '../styles/RetailBoard.css'
 
 interface BoardTab {
@@ -7,7 +10,7 @@ interface BoardTab {
 }
 
 /** 参照 COO / STC 给的参考版面：顶部标题 + 分区 tab，一行 KPI，2×2 面板。
- *  目前只有骨架，四个面板的内容按红框标注逐个补。 */
+ *  四个面板仍是占位，KPI 已接 /api/summary。 */
 const BOARD_TABS: BoardTab[] = [
     { id: 'revenue', label: 'Revenue & Profit/Loss Performance', ready: true },
     { id: 'returns', label: 'Returns & Revenue Leakage', ready: false },
@@ -15,21 +18,7 @@ const BOARD_TABS: BoardTab[] = [
     { id: 'delivery', label: 'Shipment & Delivery Analysis', ready: false },
 ]
 
-const KPIS = [
-    { key: 'revenue', label: 'Total revenue' },
-    { key: 'profit', label: 'Gross profit' },
-    { key: 'orders', label: 'Total orders' },
-    { key: 'customers', label: 'Total customers' },
-    { key: 'units', label: 'Total units' },
-]
-
-interface Panel {
-    id: string
-    title: string
-    note: string
-}
-
-const PANELS: Panel[] = [
+const PANELS = [
     { id: 'phase', title: 'Before / during / after the holiday', note: 'daily sales aligned on the holiday day (c_calendar + c_daily_store)' },
     { id: 'category', title: 'Revenue by category', note: 'holiday index per business group (c_index_dow)' },
     { id: 'movers', title: 'Top movers', note: 'SKU uplift against the weekday baseline (c_sku_lift)' },
@@ -37,13 +26,52 @@ const PANELS: Panel[] = [
 ]
 
 export default function RetailBoard() {
+    const [summary, setSummary] = useState<SummaryRow | null>(null)
+
+    useEffect(() => {
+        let cancelled = false
+        api.summary()
+            .then((res) => {
+                if (!cancelled) setSummary(res.data[0] ?? null)
+            })
+            .catch(() => {
+                // 接口挂了就保持占位，不把整页打断
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [])
+
+    const basket =
+        summary && summary.orders > 0 && summary.revenue > 0
+            ? `$${(summary.revenue / summary.orders).toFixed(2)}`
+            : '—'
+
+    const kpis = [
+        { key: 'revenue', label: 'Total revenue', value: money(summary?.revenue), hint: 'Net sales in the snapshot, refunds already netted out.' },
+        {
+            key: 'profit',
+            label: 'Gross profit',
+            value: money(summary?.gross_profit),
+            // POS 没记成本，这一格在数据补齐前只能是空的，说明写在 title 里
+            hint: summary?.gross_profit == null
+                ? 'POS does not record cost, so gross profit cannot be computed from this snapshot.'
+                : undefined,
+        },
+        { key: 'orders', label: 'Total invoices', value: num(summary?.orders), hint: 'One invoice per basket, not per line.' },
+        { key: 'basket', label: 'Average basket', value: basket, hint: 'Revenue ÷ invoices. Includes wholesale invoices, so it is not a typical shopper basket.' },
+        { key: 'units', label: 'Total units', value: num(summary?.units), hint: 'Units sold, not cartons.' },
+    ]
+
     return (
         <div className="board">
             <header className="board-head">
                 <div className="board-headline">
                     <h2 className="board-title">Christmas Retail Sales &amp; Marketing Analysis</h2>
                     <p className="board-sub">
-                        skeleton layout · 2022-12-01 – 2026-10-22 · figures are placeholders until wired
+                        {summary
+                            ? `snapshot ${summary.d_start} – ${summary.d_end} · panels are placeholders until wired`
+                            : 'skeleton layout · 2022-12-01 – 2026-10-22 · panels are placeholders until wired'}
                     </p>
                 </div>
                 <div className="board-head-right">
@@ -60,14 +88,16 @@ export default function RetailBoard() {
                             </button>
                         ))}
                     </nav>
-                    <span className="board-range">2022-12-01 → 2026-10-22</span>
+                    <span className="board-range">
+                        {summary ? `${summary.d_start} → ${summary.d_end}` : '2022-12-01 → 2026-10-22'}
+                    </span>
                 </div>
             </header>
 
             <section className="board-kpis" aria-label="Headline figures">
-                {KPIS.map((k) => (
-                    <div key={k.key} className="board-kpi">
-                        <div className="board-kpi-value">—</div>
+                {kpis.map((k) => (
+                    <div key={k.key} className="board-kpi" title={k.hint}>
+                        <div className="board-kpi-value">{k.value}</div>
                         <div className="board-kpi-label">{k.label}</div>
                     </div>
                 ))}
