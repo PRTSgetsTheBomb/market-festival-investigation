@@ -238,8 +238,8 @@ export const api = {
     yoy: (holiday: string, bizGroup?: string) =>
         get<YoyRow>('/yoy', { holiday, biz_group: bizGroup }),
 
-    trend: (holiday: string, bizGroup?: string) =>
-        get<TrendRow>('/trend', { holiday, biz_group: bizGroup }),
+    trend: (holiday: string, bizGroup?: string, yr?: number) =>
+        get<TrendRow>('/trend', { holiday, biz_group: bizGroup, yr }),
 
     baseline: (holiday: string, bizGroup?: string) =>
         get<BaselineRow>('/baseline', { holiday, biz_group: bizGroup }),

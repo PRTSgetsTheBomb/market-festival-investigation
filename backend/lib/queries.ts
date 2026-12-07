@@ -6,29 +6,41 @@ const CAL = 'c_calendar'
 const GRP = 'c_daily_group'
 const PACK_OVERRIDE = 'c_pack_override'
 
-/** 获取节假日窗口内的每日趋势数据（按 biz_group 过滤可选） */
-export async function getTrend(holiday: string, bizGroup?: string): Promise<TrendRow[]> {
+/** 获取节假日窗口内的每日趋势数据（可按业务组、年份过滤）；不传年份就返回所有年份 */
+export async function getTrend(holiday: string, bizGroup?: string, yr?: number): Promise<TrendRow[]> {
     if(bizGroup) {
+        const params: unknown[] = [holiday, bizGroup]
+        let where = 'c.holiday = ? AND g.biz_group = ?'
+        if(yr) {
+            where += ' AND c.yr = ?'
+            params.push(yr)
+        }
         return q<TrendRow> (
             `SELECT c.d, c.day_offset, c.holiday_phase, g.biz_group,
                     ROUND(g.sales, 2) AS sales, ROUND(g.qty, 2) AS qty
                 FROM ${CAL} c
                 JOIN ${GRP} g ON g.d = c.d
-            WHERE c.holiday = ? AND g.biz_group = ?
+            WHERE ${where}
             ORDER BY c.day_offset`,
-            [holiday, bizGroup],
+            params,
         )
     }
     // 未指定业务组，查询全店大盘数据（c_daily_group 每天有多个业务组，需 SUM 汇总）
+    const params: unknown[] = [holiday]
+    let where = 'c.holiday = ?'
+    if(yr) {
+        where += ' AND c.yr = ?'
+        params.push(yr)
+    }
     return q<TrendRow> (
         `SELECT c.d, c.day_offset, c.holiday_phase, 
             ROUND(SUM(g.sales), 2) AS sales, ROUND(SUM(g.qty), 2) AS qty
             FROM ${CAL} c
             JOIN ${GRP} g ON g.d = c.d
-        WHERE c.holiday = ?
+        WHERE ${where}
         GROUP BY c.d, c.day_offset, c.holiday_phase
         ORDER BY c.day_offset`,
-        [holiday],
+        params,
     )
 }
 

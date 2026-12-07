@@ -40,7 +40,7 @@
 |---|---|---|---|
 | 14 | Board 骨架 | **done** | 头部四个 pill（仅第一个可用）、5 个 KPI 卡、4 个面板占位 |
 | 15 | KPI 行接真实数据 | **done** | 5 格：revenue $100,443,791、invoices 3,415,312、units 17,542,432（`c_daily_store`）、average basket $29.41（派生）、**gross margin 29.4%**。毛利来自预计算表 `c_sku_margin`（`backend/scripts/sku-margin.sql`）：POS 不记成本，改用「数量 × 最近一次采购价」反推 COGS，并用「采购价 < 实际售价」过滤掉 280 个「整箱价当单件价」的异常行。只报毛利率不报毛利额：成本只覆盖 84.4% 的销售额（余下主要是 MANKEUMI 自营肉类，自产无采购记录），外推会失真。**客户数已移除**：`invoice_head.CustomerCode` 里 59% 的发票是占位码 `000001`（`customer` 表叫 POINTOFSALES），按它去重得到的是会员 ID 数（60,601）而非顾客数，且本任务看商品销量不看客数。 |
-| 16 | 面板 1：节前/中/后销量趋势 | todo | `c_calendar` + `c_daily_store`，按 day_offset 对齐 |
+| 16 | 面板 1：节前/中/后销量趋势 | **done** | `/api/trend` 增加可选 `yr` 参数（不传保持旧行为），面板用 `c_calendar` + `c_daily_group` 汇总全店，按 `day_offset` −28…+29 画柱状图，颜色区分 before / during / after，并给出三阶段日均与「during vs before」。默认 2025（快照止于 2026-10-22，2026 圣诞窗口整段在数据外），可切 2023/2024/2025。实测 2025：before $61,533/day、during $76,376/day（+24%）、after $61,869/day。 |
 | 17 | 面板 2：按品类收入 | todo | `c_index_dow` 或 `c_daily_group` |
 | 18 | 面板 3：Top movers | todo | `c_sku_lift`，按 uplift 排序 |
 | 19 | 面板 4：Restock 摘要 | todo | 复用 `/api/forecast` 的 totals |

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, type SummaryRow } from '../api'
 import { money, num } from '../format'
+import BoardPhasePanel from './BoardPhasePanel'
 import '../styles/RetailBoard.css'
 
 interface BoardTab {
@@ -10,7 +11,7 @@ interface BoardTab {
 }
 
 /** 参照 COO / STC 给的参考版面：顶部标题 + 分区 tab，一行 KPI，2×2 面板。
- *  四个面板仍是占位，KPI 已接 /api/summary。 */
+ *  面板 1 已接 /api/trend，其余三个仍是占位。 */
 const BOARD_TABS: BoardTab[] = [
     { id: 'revenue', label: 'Revenue & Profit/Loss Performance', ready: true },
     { id: 'returns', label: 'Returns & Revenue Leakage', ready: false },
@@ -70,8 +71,8 @@ export default function RetailBoard() {
                     <h2 className="board-title">Christmas Retail Sales &amp; Marketing Analysis</h2>
                     <p className="board-sub">
                         {summary
-                            ? `snapshot ${summary.d_start} – ${summary.d_end} · panels are placeholders until wired`
-                            : 'skeleton layout · 2022-12-01 – 2026-10-22 · panels are placeholders until wired'}
+                            ? `snapshot ${summary.d_start} – ${summary.d_end} · 3 of 4 panels still placeholders`
+                            : 'skeleton layout · 2022-12-01 – 2026-10-22 · 3 of 4 panels still placeholders'}
                     </p>
                 </div>
                 <div className="board-head-right">
@@ -107,10 +108,14 @@ export default function RetailBoard() {
                 {PANELS.map((p) => (
                     <article key={p.id} className="board-panel">
                         <h3 className="board-panel-title">{p.title}</h3>
-                        <div className="board-placeholder">
-                            <span className="board-placeholder-dot" aria-hidden="true" />
-                            <span>{p.note}</span>
-                        </div>
+                        {p.id === 'phase' ? (
+                            <BoardPhasePanel />
+                        ) : (
+                            <div className="board-placeholder">
+                                <span className="board-placeholder-dot" aria-hidden="true" />
+                                <span>{p.note}</span>
+                            </div>
+                        )}
                     </article>
                 ))}
             </section>
