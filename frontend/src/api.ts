@@ -224,7 +224,11 @@ export interface SummaryRow {
     revenue: number
     units: number
     orders: number
+    covered_sales: number
+    cogs: number
     gross_profit: number | null
+    margin_pct: number | null
+    cost_coverage_pct: number
     d_start: string
     d_end: string
 }

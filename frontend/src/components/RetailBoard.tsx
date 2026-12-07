@@ -51,12 +51,12 @@ export default function RetailBoard() {
         { key: 'revenue', label: 'Total revenue', value: money(summary?.revenue), hint: 'Net sales in the snapshot, refunds already netted out.' },
         {
             key: 'profit',
-            label: 'Gross profit',
-            value: money(summary?.gross_profit),
-            // POS 没记成本，这一格在数据补齐前只能是空的，说明写在 title 里
+            label: 'Gross margin',
+            value: summary?.margin_pct == null ? '—' : `${summary.margin_pct.toFixed(1)}%`,
+            // 成本只有 88% 的销售额能对上，外推到全店会是编数字，所以只报毛利率
             hint: summary?.gross_profit == null
-                ? 'POS does not record cost, so gross profit cannot be computed from this snapshot.'
-                : undefined,
+                ? 'No purchase price found for the sold SKUs.'
+                : `Gross profit ${money(summary.gross_profit)} on ${money(summary.covered_sales)} of sales whose cost is known (${summary.cost_coverage_pct}% of revenue). COGS = units × latest purchase price; MANKEUMI in-house meat has no purchase records, so this is not extrapolated to the whole store.`,
         },
         { key: 'orders', label: 'Total invoices', value: num(summary?.orders), hint: 'One invoice per basket, not per line.' },
         { key: 'basket', label: 'Average basket', value: basket, hint: 'Revenue ÷ invoices. Includes wholesale invoices, so it is not a typical shopper basket.' },

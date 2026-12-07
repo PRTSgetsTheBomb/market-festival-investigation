@@ -182,17 +182,29 @@ export interface SummaryRow {
     revenue: number
     units: number
     orders: number
+    /** 能对上采购价的销售额：成本只覆盖到这里，毛利不能外推到全店 */
+    covered_sales: number
+    cogs: number
     gross_profit: number | null
+    margin_pct: number | null
+    cost_coverage_pct: number
     d_start: string
     d_end: string
 }
 
 /**
- * 快照期内的门店级汇总，全部来自 c_daily_store（8.5 万行，很快）。
- * 不做「客户数」：`invoice_head.CustomerCode` 里 59% 的发票指向占位码 000001
- * （customer 表里叫 POINTOFSALES），按它去重数出来的是「会员 ID 数」而不是顾客数，
- * 而本任务看的是商品销量，所以这一格直接不出。
- * 毛利没有来源：invoice_head.TotalCost 与 invoice_item.UnitCost 全为 NULL。
+ * 快照期内的门店级汇总。
+ * revenue / units / orders 来自 c_daily_store（8.5 万行，很快）；
+ * 毛利来自预计算的 c_sku_margin（4.3 万行，见 backend/scripts/sku-margin.sql），
+ * 因为按 SKU 聚合 c_daily_sku 一次要 2 分钟，不能放进请求里。
+ *
+ * POS 不记成本（invoice_item.UnitCost 只有 0.4% 有值、invoice_head.TotalCost 全空），
+ * 所以毛利 = 销售额 − 数量 × 最近一次采购价。
+ * 只有约 88% 的销售额能对上采购价（余下主要是 MANKEUMI 自营肉类与手工占位商品），
+ * 因此毛利率按覆盖到的部分计算，不外推到全店。
+ *
+ * 不做「客户数」：invoice_head.CustomerCode 里 59% 的发票指向占位码 000001
+ * （customer 表里叫 POINTOFSALES），按它去重数出来的是会员 ID 数而不是顾客数。
  */
 const SUMMARY_CACHE = Symbol.for('market.summary')
 
@@ -201,7 +213,7 @@ export async function getSummary(): Promise<SummaryRow> {
     const cached = store[SUMMARY_CACHE]
     if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.value
 
-    const rows = await q<SummaryRow>(
+    const [storeRow] = await q<{ revenue: number; units: number; orders: number; d_start: string; d_end: string }>(
         `SELECT ROUND(SUM(sales), 2) AS revenue,
                 ROUND(SUM(qty), 2)   AS units,
                 SUM(invoices)        AS orders,
@@ -209,14 +221,35 @@ export async function getSummary(): Promise<SummaryRow> {
                 MAX(d) AS d_end
            FROM c_daily_store`,
     )
-    const r = rows[0]
+    const [marginRow] = await q<{ covered_sales: number; cogs: number }>(
+        // 只有「采购价低于该 SKU 实际售价」的行才算可信成本：
+        // 约 280 个 SKU 的采购价是整箱价当单件价入库（占成本已知销售额 3.9%），
+        // 留着会把毛利率从 29.4% 压到 25.0%。详见 backend/scripts/sku-margin.sql。
+        `SELECT ROUND(SUM(sales), 2) AS covered_sales,
+                ROUND(SUM(qty * unit_cost), 2) AS cogs
+           FROM c_sku_margin
+          WHERE unit_cost IS NOT NULL
+            AND unit_cost > 0
+            AND qty > 0
+            AND unit_cost < sales / qty`,
+    )
+
+    const revenue = Number(storeRow?.revenue ?? 0)
+    const covered = Number(marginRow?.covered_sales ?? 0)
+    const cogs = Number(marginRow?.cogs ?? 0)
+    const gp = covered > 0 ? covered - cogs : null
+
     const value: SummaryRow = {
-        revenue: Number(r?.revenue ?? 0),
-        units: Number(r?.units ?? 0),
-        orders: Number(r?.orders ?? 0),
-        gross_profit: null,
-        d_start: String(r?.d_start ?? ""),
-        d_end: String(r?.d_end ?? ""),
+        revenue,
+        units: Number(storeRow?.units ?? 0),
+        orders: Number(storeRow?.orders ?? 0),
+        covered_sales: covered,
+        cogs,
+        gross_profit: gp == null ? null : Math.round(gp * 100) / 100,
+        margin_pct: gp == null || covered <= 0 ? null : Math.round((gp / covered) * 1000) / 10,
+        cost_coverage_pct: revenue > 0 ? Math.round((covered / revenue) * 1000) / 10 : 0,
+        d_start: String(storeRow?.d_start ?? ''),
+        d_end: String(storeRow?.d_end ?? ''),
     }
     store[SUMMARY_CACHE] = { at: Date.now(), value }
     return value
