@@ -101,8 +101,51 @@ export default function RetailBoard() {
 
     const yearRows = useMemo(() => trend.filter((r) => r.yr === yr), [trend, yr])
 
+    // 品类行由 Board 统一取：面板 2 要画表，吸顶条的品类下拉也要用它填选项
+    const [catRows, setCatRows] = useState<ComparisonRow[]>([])
+    const [catLoading, setCatLoading] = useState(true)
+    const [catError, setCatError] = useState<string | null>(null)
+
+    useEffect(() => {
+        if (yr == null) {
+            setCatRows([])
+            setCatLoading(false)
+            return
+        }
+        let cancelled = false
+        setCatLoading(true)
+        setCatError(null)
+        api.comparison(holiday, yr)
+            .then((res) => {
+                if (!cancelled) setCatRows(res.data)
+            })
+            .catch((e: unknown) => {
+                if (!cancelled) {
+                    setCatRows([])
+                    setCatError(e instanceof Error ? e.message : 'Could not load the category index')
+                }
+            })
+            .finally(() => {
+                if (!cancelled) setCatLoading(false)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [holiday, yr])
+
+    // 各品类窗口总额之和 = 全店窗口总额，下钻里的占比就是拿它做分母
+    const storeTotal = useMemo(
+        () => catRows.reduce((s, r) => s + r.sales_day * r.days, 0),
+        [catRows],
+    )
+
     // 换了节日或年份，之前打开的分类视图就失效了
     const activeFocus = focus && focus.holiday === holiday && focus.yr === yr ? focus : null
+
+    const openCategory = (group: string) => {
+        const row = catRows.find((r) => r.biz_group === group)
+        if (row && yr != null) setFocus({ holiday, yr, row, storeTotal })
+    }
 
     // 打开后滚过去，否则点击发生在页面中部、新内容在下方看不见
     useEffect(() => {
@@ -189,6 +232,25 @@ export default function RetailBoard() {
                         </button>
                     ))}
                 </span>
+                {/* 品类下拉：选中即打开下钻视图，"All categories" 收起 */}
+                <label className="board-select">
+                    <span className="board-select-label">Category</span>
+                    <select
+                        className="board-holiday"
+                        aria-label="Category"
+                        value={activeFocus?.row.biz_group ?? ''}
+                        disabled={catLoading || catRows.length === 0}
+                        onChange={(e) => {
+                            if (e.target.value === '') setFocus(null)
+                            else openCategory(e.target.value)
+                        }}
+                    >
+                        <option value="">All categories</option>
+                        {catRows.map((r) => (
+                            <option key={r.biz_group} value={r.biz_group}>{r.biz_group}</option>
+                        ))}
+                    </select>
+                </label>
                 <span className="board-range">
                     {summary ? `${summary.d_start} → ${summary.d_end}` : '2022-12-01 → 2026-10-22'}
                 </span>
@@ -224,7 +286,10 @@ export default function RetailBoard() {
                             <BoardCategoryPanel
                                 holiday={holiday}
                                 yr={yr}
-                                onPick={(row, storeTotal) => setFocus({ holiday, yr, row, storeTotal })}
+                                rows={catRows}
+                                loading={catLoading}
+                                error={catError}
+                                onPick={(row, total) => setFocus({ holiday, yr, row, storeTotal: total })}
                                 activeGroup={activeFocus?.row.biz_group ?? null}
                             />
                         ) : (

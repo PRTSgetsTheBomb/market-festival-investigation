@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { api, type ComparisonRow } from '../api'
+import { useMemo, useState } from 'react'
+import type { ComparisonRow } from '../api'
 import { money } from '../format'
 
 /** 面板 2：窗口里各品类的表现，指数 = 窗口日均 ÷ 平常同星期几的日均。
@@ -49,36 +49,18 @@ type SortKey = 'sales' | 'index'
 interface Props {
     holiday: string
     yr: number
+    /** 品类行由 Board 统一取：同一个节日也要用它填品类下拉框，取两次没必要 */
+    rows: ComparisonRow[]
+    loading: boolean
+    error: string | null
     /** 点品类名时回传整行数据与该节日全店窗口总额，由 Board 打开这个品类的下钻视图 */
     onPick?: (row: ComparisonRow, storeTotal: number) => void
-                /** 当前下钻中的品类，用于高亮 */
+    /** 当前下钻中的品类，用于高亮 */
     activeGroup?: string | null
 }
 
-export default function BoardCategoryPanel({ holiday, yr, onPick, activeGroup }: Props) {
-    const [rows, setRows] = useState<ComparisonRow[]>([])
+export default function BoardCategoryPanel({ holiday, yr, rows, loading, error, onPick, activeGroup }: Props) {
     const [sort, setSort] = useState<SortKey>('sales')
-    const [loading, setLoading] = useState(true)
-    const [error, setError] = useState<string | null>(null)
-
-    useEffect(() => {
-        let cancelled = false
-        setLoading(true)
-        setError(null)
-        api.comparison(holiday, yr)
-            .then((res) => {
-                if (!cancelled) setRows(res.data)
-            })
-            .catch((e: unknown) => {
-                if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load the category index')
-            })
-            .finally(() => {
-                if (!cancelled) setLoading(false)
-            })
-        return () => {
-            cancelled = true
-        }
-    }, [holiday, yr])
 
     const view = useMemo(() => {
         // 条形和打印的数字必须同源：直接用原始 idx 会出现两行都写 1.40、条形却不一样长
