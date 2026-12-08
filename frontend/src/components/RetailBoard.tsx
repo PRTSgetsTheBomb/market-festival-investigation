@@ -3,7 +3,7 @@ import { api, type SummaryRow } from '../api'
 import { money, num } from '../format'
 import BoardPhasePanel from './BoardPhasePanel'
 import BoardCategoryPanel from './BoardCategoryPanel'
-import BoardMoversPanel from './BoardMoversPanel'
+import BoardTopProductsPanel from './BoardTopProductsPanel'
 import '../styles/RetailBoard.css'
 
 interface BoardTab {
@@ -12,8 +12,8 @@ interface BoardTab {
     ready: boolean
 }
 
-/** 参照 COO / STC 给的参考版面：顶部标题 + 分区 tab，一行 KPI，2×2 面板。
- *  面板 1–3 已接真实数据，面板 4 仍是占位。 */
+/** 参照 COO / STC 给的参考版面：顶部标题 + 分区 tab，一行 KPI，面板区。
+ *  三个面板已接真实数据；Restock 摘要原来占第四格，与 Restock 整页重复，已删除。 */
 const BOARD_TABS: BoardTab[] = [
     { id: 'revenue', label: 'Revenue & Profit/Loss Performance', ready: true },
     { id: 'returns', label: 'Returns & Revenue Leakage', ready: false },
@@ -27,10 +27,10 @@ const YEARS = [2023, 2024, 2025] as const
 const DEFAULT_YEAR = 2025
 
 const PANELS = [
-    { id: 'phase', title: 'Before / during / after the holiday', note: 'daily sales aligned on the holiday day (c_calendar + c_daily_store)' },
-    { id: 'category', title: 'Revenue by category', note: 'holiday index per business group (c_index_dow)' },
-    { id: 'movers', title: 'Top movers', note: 'SKU uplift against the weekday baseline (c_sku_lift)' },
-    { id: 'restock', title: 'Restock summary', note: 'order quantities and cost from the restock plan' },
+    { id: 'phase', title: 'Before / during / after the holiday', wide: false },
+    { id: 'category', title: 'Revenue by category', wide: false },
+    // 表格要 9 列，塞进半格会把商品名挤成一串省略号，所以占满整行
+    { id: 'products', title: 'Top products', wide: true },
 ]
 
 export default function RetailBoard() {
@@ -78,9 +78,7 @@ export default function RetailBoard() {
                 <div className="board-headline">
                     <h2 className="board-title">Christmas Retail Sales &amp; Marketing Analysis</h2>
                     <p className="board-sub">
-                        {summary
-                            ? `snapshot ${summary.d_start} – ${summary.d_end} · 1 of 4 panels still a placeholder`
-                            : 'skeleton layout · 2022-12-01 – 2026-10-22 · 1 of 4 panels still a placeholder'}
+                        Christmas {yr} · every panel below is on this year
                     </p>
                 </div>
                 <div className="board-head-right">
@@ -129,19 +127,14 @@ export default function RetailBoard() {
 
             <section className="board-grid">
                 {PANELS.map((p) => (
-                    <article key={p.id} className="board-panel">
+                    <article key={p.id} className={p.wide ? 'board-panel board-panel--wide' : 'board-panel'}>
                         <h3 className="board-panel-title">{p.title}</h3>
                         {p.id === 'phase' ? (
                             <BoardPhasePanel yr={yr} />
                         ) : p.id === 'category' ? (
                             <BoardCategoryPanel yr={yr} />
-                        ) : p.id === 'movers' ? (
-                            <BoardMoversPanel yr={yr} />
                         ) : (
-                            <div className="board-placeholder">
-                                <span className="board-placeholder-dot" aria-hidden="true" />
-                                <span>{p.note}</span>
-                            </div>
+                            <BoardTopProductsPanel yr={yr} />
                         )}
                     </article>
                 ))}

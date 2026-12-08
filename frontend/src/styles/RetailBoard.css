@@ -18,8 +18,6 @@
 .board-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .board-panel { border: 1px solid #e3e6e9; border-radius: 10px; background: #fff; padding: 12px 14px 14px; min-height: 240px; display: flex; flex-direction: column; gap: 10px; }
 .board-panel-title { margin: 0; font-size: 13px; font-weight: 650; color: #1f2328; }
-.board-placeholder { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; border: 1px dashed #d8dee4; border-radius: 8px; background: #fbfcfd; color: #8b949e; font-size: 11.5px; text-align: center; padding: 16px; }
-.board-placeholder-dot { width: 6px; height: 6px; border-radius: 50%; background: #d0d7de; }
 
 /* 面板 1：节前 / 节中 / 节后趋势 */
 .board-phase { display: flex; flex-direction: column; gap: 8px; }
@@ -73,19 +71,41 @@
 .board-cat-track::after { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: #d8dee4; }
 .board-cat-idx { width: 32px; text-align: right; color: #1f2328; font-variant-numeric: tabular-nums; }
 
-/* 面板 3：Top movers */
+/* 面板 3：Top products。表格 9 列，占满整行，沿用上一版 Top products 的列与格式。
+   用 auto 布局（与 ProductTable 一致）：fixed 布局会把剩余宽度全塞给唯一没设宽度的
+   商品名列，中间空出一大段、右边几列挤成一团。商品名的省略靠列内的 span 控制。 */
 .board-movers { display: flex; flex-direction: column; gap: 6px; }
-.board-mover-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.board-mover-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 78px; gap: 8px; align-items: baseline; padding: 3px 0; font-size: 11px; }
-.board-mover-row + .board-mover-row { border-top: 1px solid #f6f8fa; }
-.board-mover-name { color: #1f2328; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.board-mover-value { font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; }
-.board-mover-value.is-up { color: #1a7f37; }
-.board-mover-value.is-down { color: #b42318; }
-.board-mover-meta { color: #8b949e; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.board-mover-flag { margin-left: 6px; padding: 0 4px; border: 1px solid #e3e6e9; border-radius: 3px; font-size: 9.5px; color: #a8b1ba; }
+.board-panel--wide { grid-column: 1 / -1; }
+/* 窄屏时表格横向滚动，比藏列更可预期 */
+.board-mover-scroll { overflow-x: auto; }
+.board-mover-table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 11.5px; }
+.board-mover-table thead th { padding: 0 10px 4px 0; border-bottom: 1px solid #eef1f3; font-size: 10px; font-weight: 500; color: #a8b1ba; text-align: left; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; }
+.board-mover-table thead th.num { text-align: right; padding: 0 0 4px 10px; }
+.board-mover-table tbody td { padding: 3px 10px 3px 0; border-top: 1px solid #f6f8fa; font-variant-numeric: tabular-nums; }
+.board-mover-table tbody td.num { padding: 3px 0 3px 10px; text-align: right; color: #57606a; white-space: nowrap; }
+.board-mover-table tbody tr:hover td { background: #fbfcfd; }
+.board-mover-table .col-rank { width: 28px; color: #a8b1ba; }
+.board-mover-table .col-code { width: 68px; color: #8b949e; }
+/* auto 布局下富余宽度按内容宽度比例分配，商品名列内容最长会把空白全吃掉，
+   所以给它定个上限，剩下的均给数字列 */
+.board-mover-table .col-name { width: 34%; }
+/* flag 紧贴 ratio 会连成 "2.30spike"，给它一点左边距 */
+.board-mover-table thead th:last-child,
+.board-mover-table tbody td:last-child { padding-left: 16px; }
+.board-mover-table .num.strong { font-weight: 650; color: #1f2328; }
+.board-mover-table .num.is-up { color: #1a7f37; }
+.board-mover-table .num.is-down { color: #b42318; }
+.board-mover-table .muted { color: #8b949e; }
+.board-mover-table tr.is-placeholder { opacity: 0.5; font-style: italic; }
+/* 名字最长的是 "만금이 양념 LA갈비 800G MANKEUMI SEASONED LA BEEF RIB"，
+   超出就省略号，完整名字放 title 里 */
+.board-mover-name { display: block; max-width: 52ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1f2328; }
+.board-mover-note { padding: 8px 0 0; font-size: 10.5px; line-height: 1.6; color: #a8b1ba; }
+.board-mover-note b { color: #8b949e; font-weight: 600; }
 
 @media (max-width: 900px) {
   .board-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .board-grid { grid-template-columns: minmax(0, 1fr); }
+  /* 单列时整行面板与普通面板一致，别再撑出两列 */
+  .board-panel--wide { grid-column: auto; }
 }
