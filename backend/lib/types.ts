@@ -29,6 +29,9 @@ export interface TopProductRow {
     uplift: number 
     ratio: number | null 
     flag: string 
+    /** product.ImageLoadPath 原样透传（/images/<uuid>_blob），NULL 表示没有图；
+     *  前端拼上图片服务器地址渲染缩略图 */
+    image_path: string | null 
 }
 
 // 同比（YoY）数据接口

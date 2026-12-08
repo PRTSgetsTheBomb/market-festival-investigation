@@ -251,7 +251,11 @@ export default function RetailBoard() {
                         ))}
                     </select>
                 </label>
-                <span className="board-range">
+                <span
+                    className="board-range tip tip--end"
+                    tabIndex={0}
+                    data-tip="Range of the database snapshot — these are record dates in the database, not the spreadsheet / report time."
+                >
                     {summary ? `${summary.d_start} → ${summary.d_end}` : '2022-12-01 → 2026-10-22'}
                 </span>
             </div>

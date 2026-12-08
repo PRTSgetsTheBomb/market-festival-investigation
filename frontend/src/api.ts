@@ -26,6 +26,18 @@ export interface TopProductRow {
     uplift: number
     ratio: number | null 
     flag: string
+    /** product.ImageLoadPath 原样透传（/images/<uuid>_blob），没有图为 null */
+    image_path: string | null
+}
+
+/** 图片服务器地址：库里只存 product.ImageLoadPath 的相对路径，文件不在数据库里。
+ *  主机写在 frontend/.env.local 的 VITE_IMAGE_BASE（已被 .gitignore 排除），
+ *  与 RestockCards 用同一套约定；内网地址不进代码库，也不进打包产物。 */
+const IMAGE_BASE = ((import.meta.env.VITE_IMAGE_BASE as string | undefined) ?? '').replace(/\/+$/, '')
+
+/** 相对路径拼成完整图片地址；没有路径或没配 IMAGE_BASE 时返回 null，调用方据此不渲染 img */
+export function imageUrl(path: string | null | undefined): string | null {
+    return path && IMAGE_BASE ? `${IMAGE_BASE}${path}` : null
 }
 
 export interface YoyRow {

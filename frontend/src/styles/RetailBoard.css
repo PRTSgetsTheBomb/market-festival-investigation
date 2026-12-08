@@ -2,12 +2,12 @@
 
 .board-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
 .board-title { margin: 0; font-size: 18px; font-weight: 650; color: #1f2328; }
-.board-sub { margin: 4px 0 0; font-size: 11.5px; color: #8b949e; }
+.board-sub { margin: 4px 0 0; font-size: 11.5px; color: #6e7781; }
 .board-nav { display: flex; flex-wrap: wrap; gap: 6px; }
-.board-pill { padding: 5px 12px; border: 1px solid #d8dee4; border-radius: 999px; background: #fff; color: #57606a; font-size: 11.5px; cursor: pointer; }
+.board-pill { padding: 5px 12px; border: 1px solid #d8dee4; border-radius: 999px; background: #fff; color: #57606a; font-size: 11.5px; cursor: pointer; transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease; }
 .board-pill--on { background: #1f2328; border-color: #1f2328; color: #fff; }
-.board-pill:disabled { cursor: not-allowed; color: #a8b1ba; background: #f6f8fa; }
-.board-range { font-size: 11px; color: #8b949e; border: 1px solid #e3e6e9; border-radius: 6px; padding: 3px 8px; background: #fff; }
+.board-pill:disabled { cursor: not-allowed; color: #6e7781; background: #f6f8fa; }
+.board-range { font-size: 11px; color: #6e7781; border: 1px solid #e3e6e9; border-radius: 6px; padding: 3px 8px; background: #fff; }
 /* 控制条吸顶：负边距 + 同值内边距让底色铺满 .app 的 24px 内边距，
    滚动时内容不会从两侧漏出来（与旧版 .topbar 同一套做法） */
 .board-controls {
@@ -25,67 +25,83 @@
 }
 /* 区间标签靠右，把左侧的节日与年份留在视线最容易扫到的位置 */
 .board-controls .board-range { margin-left: auto; }
+/* 吸顶条里的提示框默认向上弹，会跑到视口外面（实测 top 为负），改成向下弹 */
+.board-controls .tip::after { top: calc(100% + 10px); bottom: auto; transform: translateY(-4px); }
+.board-controls .tip::before { top: calc(100% + 4px); bottom: auto; border-top-color: transparent; border-bottom-color: #23252b; }
+.board-controls .tip:hover::after,
+.board-controls .tip:focus-visible::after { transform: translateY(0); }
+/* 提示框触发器不需要虚线下划线：标签本身已有边框，两道线看起来像笔误 */
+.board-controls .tip { border-bottom: 0; cursor: help; }
 /* 下钻区块滚进来时不要被吸顶条盖住 */
 .board-focus-anchor { scroll-margin-top: 56px; }
 /* 节日下拉：沿用原生 select，但收窄到和年份按钮同一行高度 */
 .board-select { display: inline-flex; align-items: center; gap: 6px; }
-.board-select-label { font-size: 10px; color: #a8b1ba; text-transform: uppercase; letter-spacing: 0.02em; }
-.board-holiday { padding: 3px 6px; border: 1px solid #d8dee4; border-radius: 6px; background: #fff; color: #1f2328; font: inherit; font-size: 11.5px; cursor: pointer; }
+.board-select-label { font-size: 10px; color: #57606a; text-transform: uppercase; letter-spacing: 0.02em; }
+.board-holiday { padding: 3px 6px; border: 1px solid #d8dee4; border-radius: 6px; background: #fff; color: #1f2328; font: inherit; font-size: 11.5px; cursor: pointer; transition: border-color 0.12s ease, box-shadow 0.12s ease; }
+.board-holiday:hover { border-color: #adb5bd; }
 .board-holiday:focus-visible { outline: 2px solid #b45309; outline-offset: 1px; }
 .board-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
-.board-kpi { border: 1px solid #e3e6e9; border-radius: 10px; background: #fff; padding: 12px 14px; }
+.board-kpi { position: relative; overflow: hidden; border: 1px solid #e3e6e9; border-radius: 10px; background: #fff; padding: 12px 14px; box-shadow: 0 1px 2px rgba(31, 35, 40, 0.04), 0 2px 8px rgba(31, 35, 40, 0.04); transition: transform 0.12s ease, box-shadow 0.12s ease; }
+/* 顶部 3px 色条：五张卡各一个色系，扫一眼就能对上指标；渐变左深右浅 */
+.board-kpi::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+.board-kpi:nth-child(1)::before { background: linear-gradient(90deg, #d9480f, #f08c00); } /* Total revenue — 橙红 */
+.board-kpi:nth-child(2)::before { background: linear-gradient(90deg, #1a7f37, #2da44e); } /* Gross margin — 绿 */
+.board-kpi:nth-child(3)::before { background: linear-gradient(90deg, #0969da, #54aeff); } /* Total invoices — 蓝 */
+.board-kpi:nth-child(4)::before { background: linear-gradient(90deg, #8250df, #a371f7); } /* Average basket — 紫 */
+.board-kpi:nth-child(5)::before { background: linear-gradient(90deg, #1b7c83, #3192aa); } /* Total units — 青 */
+.board-kpi:hover { transform: translateY(-1px); box-shadow: 0 2px 4px rgba(31, 35, 40, 0.06), 0 6px 16px rgba(31, 35, 40, 0.07); }
 .board-kpi-value { font-size: 20px; font-weight: 650; color: #1f2328; font-variant-numeric: tabular-nums; line-height: 1.2; }
-.board-kpi-label { margin-top: 4px; font-size: 11px; color: #8b949e; }
+.board-kpi-label { margin-top: 4px; font-size: 11px; color: #6e7781; }
 .board-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.board-panel { border: 1px solid #e3e6e9; border-radius: 10px; background: #fff; padding: 12px 14px 14px; min-height: 240px; display: flex; flex-direction: column; gap: 10px; }
+.board-panel { border: 1px solid #e3e6e9; border-radius: 10px; background: #fff; padding: 12px 14px 14px; min-height: 240px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 1px 2px rgba(31, 35, 40, 0.04), 0 2px 8px rgba(31, 35, 40, 0.04); }
 .board-panel-title { margin: 0; font-size: 13px; font-weight: 650; color: #1f2328; }
 
 /* 面板 1：节前 / 节中 / 节后趋势 */
 .board-phase { display: flex; flex-direction: column; gap: 8px; }
-.board-phase-sub { font-size: 11.5px; color: #8b949e; font-variant-numeric: tabular-nums; }
+.board-phase-sub { font-size: 11.5px; color: #6e7781; font-variant-numeric: tabular-nums; }
 .board-years { display: inline-flex; border: 1px solid #d8dee4; border-radius: 7px; overflow: hidden; }
-.board-year { padding: 2px 9px; border: none; background: #fff; color: #57606a; font: inherit; font-size: 11px; line-height: 1.7; cursor: pointer; }
+.board-year { padding: 2px 9px; border: none; background: #fff; color: #57606a; font: inherit; font-size: 11px; line-height: 1.7; cursor: pointer; transition: background 0.12s ease, color 0.12s ease; }
 .board-year + .board-year { border-left: 1px solid #d8dee4; }
 .board-year:hover { background: #f6f8fa; }
 .board-year.is-active { background: #1f2328; color: #fff; }
 .board-year:focus-visible { outline: 2px solid #b45309; outline-offset: -2px; }
 .board-phase-error { margin: 0; font-size: 11.5px; color: #b42318; }
-.board-phase-loading { margin: 0; font-size: 11.5px; color: #8b949e; }
+.board-phase-loading { margin: 0; font-size: 11.5px; color: #6e7781; }
 
 /* 三个阶段各一行：色块 + 名称 + 日均 + 天数 */
 .board-phase-stats { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; }
 .board-phase-stat { display: flex; align-items: baseline; gap: 6px; font-size: 11px; }
 .board-phase-swatch { width: 8px; height: 8px; border-radius: 2px; align-self: center; }
-.board-phase-stat-label { color: #8b949e; }
+.board-phase-stat-label { color: #6e7781; }
 .board-phase-stat-value { font-weight: 650; color: #1f2328; font-variant-numeric: tabular-nums; }
-.board-phase-stat-unit { font-weight: 400; color: #8b949e; font-size: 10px; }
-.board-phase-stat-sub { color: #a8b1ba; font-size: 10px; }
+.board-phase-stat-unit { font-weight: 400; color: #6e7781; font-size: 10px; }
+.board-phase-stat-sub { color: #6e7781; font-size: 10px; }
 .board-phase-stat--uplift { margin-left: auto; }
 .board-phase-stat--uplift .board-phase-stat-value { color: #b45309; }
 
 /* 面板 2 与面板 3 共用的头行：说明文字 + 排序/方向切换 */
 .board-cat { display: flex; flex-direction: column; gap: 6px; }
 .board-cat-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.board-cat-sub { font-size: 11.5px; color: #8b949e; font-variant-numeric: tabular-nums; }
+.board-cat-sub { font-size: 11.5px; color: #6e7781; font-variant-numeric: tabular-nums; }
 
 /* 面板 2：品类指数。条形以 1.00 为中心左右展开，所以金额与占比必须同列展示 */
 .board-cat-table { width: 100%; border-collapse: collapse; font-size: 11px; }
-.board-cat-table thead th { padding: 0 0 4px; border-bottom: 1px solid #eef1f3; font-size: 10px; font-weight: 500; color: #a8b1ba; text-align: left; text-transform: uppercase; letter-spacing: 0.02em; }
+.board-cat-table thead th { padding: 0 0 4px; border-bottom: 1px solid #eef1f3; font-size: 10px; font-weight: 500; color: #6e7781; text-align: left; text-transform: uppercase; letter-spacing: 0.02em; }
 .board-cat-table thead th.board-cat-num { text-align: right; }
 .board-cat-table tbody th { max-width: 130px; padding: 3px 8px 3px 0; font-weight: 500; color: #1f2328; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .board-cat-table tbody td { padding: 3px 0 3px 8px; vertical-align: middle; }
 .board-cat-table tbody tr + tr th,
 .board-cat-table tbody tr + tr td { border-top: 1px solid #f6f8fa; }
 .board-cat-num { text-align: right; color: #57606a; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.board-cat-share { color: #8b949e; }
+.board-cat-share { color: #6e7781; }
 .board-cat-partial { margin-left: 3px; color: #b45309; }
 /* 品类名是下钻入口：做成按钮但保持文字外观 */
 .board-cat-pick { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-bottom: 1px solid transparent; }
 .board-cat-pick:hover { color: #0969da; border-bottom-color: #0969da; }
 .board-cat-pick.is-active { color: #0969da; border-bottom-color: #0969da; font-weight: 650; }
 .board-cat-pick:focus-visible { outline: 2px solid #b45309; outline-offset: 1px; border-radius: 2px; }
-.board-cat-hint { color: #c2c9d0; }
-.board-cat-note { margin: 0; font-size: 10.5px; line-height: 1.5; color: #a8b1ba; }
+.board-cat-hint { color: #6e7781; }
+.board-cat-note { margin: 0; font-size: 10.5px; line-height: 1.5; color: #6e7781; }
 .board-cat-mark { color: #b45309; }
 .board-cat-bar-cell { width: 44%; }
 .board-cat-bar { display: flex; align-items: center; gap: 6px; }
@@ -99,7 +115,7 @@
 .board-cat-idx { width: 32px; text-align: right; color: #1f2328; font-variant-numeric: tabular-nums; }
 /* 条形刻度：两端是上限、中间是 1.00；右侧留出 .board-cat-idx 的宽度（32px + 6px gap）才对得上 */
 .board-cat-scale td { padding-top: 0; padding-bottom: 3px; border-bottom: 1px solid #eef1f3; }
-.board-cat-scale-row { display: flex; justify-content: space-between; margin-right: 38px; font-size: 9.5px; color: #a8b1ba; font-variant-numeric: tabular-nums; }
+.board-cat-scale-row { display: flex; justify-content: space-between; margin-right: 38px; font-size: 9.5px; color: #6e7781; font-variant-numeric: tabular-nums; }
 
 /* 面板 3：Top products。表格 9 列，占满整行，沿用上一版 Top products 的列与格式。
    用 auto 布局（与 ProductTable 一致）：fixed 布局会把剩余宽度全塞给唯一没设宽度的
@@ -109,13 +125,13 @@
 /* 窄屏时表格横向滚动，比藏列更可预期 */
 .board-mover-scroll { overflow-x: auto; }
 .board-mover-table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 11.5px; }
-.board-mover-table thead th { padding: 0 10px 4px 0; border-bottom: 1px solid #eef1f3; font-size: 10px; font-weight: 500; color: #a8b1ba; text-align: left; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; }
+.board-mover-table thead th { padding: 0 10px 4px 0; border-bottom: 1px solid #eef1f3; font-size: 10px; font-weight: 500; color: #6e7781; text-align: left; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; }
 .board-mover-table thead th.num { text-align: right; padding: 0 0 4px 10px; }
 .board-mover-table tbody td { padding: 3px 10px 3px 0; border-top: 1px solid #f6f8fa; font-variant-numeric: tabular-nums; }
 .board-mover-table tbody td.num { padding: 3px 0 3px 10px; text-align: right; color: #57606a; white-space: nowrap; }
 .board-mover-table tbody tr:hover td { background: #fbfcfd; }
-.board-mover-table .col-rank { width: 28px; color: #a8b1ba; }
-.board-mover-table .col-code { width: 68px; color: #8b949e; }
+.board-mover-table .col-rank { width: 28px; color: #6e7781; }
+.board-mover-table .col-code { width: 68px; color: #6e7781; }
 /* auto 布局下富余宽度按内容宽度比例分配，商品名列内容最长会把空白全吃掉，
    所以给它定个上限，剩下的均给数字列 */
 .board-mover-table .col-name { width: 34%; }
@@ -125,28 +141,31 @@
 .board-mover-table .num.strong { font-weight: 650; color: #1f2328; }
 .board-mover-table .num.is-up { color: #1a7f37; }
 .board-mover-table .num.is-down { color: #b42318; }
-.board-mover-table .muted { color: #8b949e; }
+.board-mover-table .muted { color: #6e7781; }
 .board-mover-table tr.is-placeholder { opacity: 0.5; font-style: italic; }
 /* 名字最长的是 "만금이 양념 LA갈비 800G MANKEUMI SEASONED LA BEEF RIB"，
    超出就省略号，完整名字放 title 里 */
+/* 商品名 + 缩略图：图片服务器可能超时，缩略图固定占位，名字不会被挤跳 */
+.board-mover-namecell { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; vertical-align: middle; }
+.board-mover-thumb { width: 24px; height: 24px; border-radius: 4px; object-fit: cover; background: #f6f8fa; border: 1px solid #eef1f3; flex: none; }
 .board-mover-name { display: block; max-width: 52ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1f2328; }
-.board-mover-note { padding: 8px 0 0; font-size: 10.5px; line-height: 1.6; color: #a8b1ba; }
-.board-mover-note b { color: #8b949e; font-weight: 600; }
+.board-mover-note { padding: 8px 0 0; font-size: 10.5px; line-height: 1.6; color: #6e7781; }
+.board-mover-note b { color: #6e7781; font-weight: 600; }
 
 /* 分类下钻：一个节日 × 一个品类，日曲线 + 品类内商品清单 */
-.board-focus { margin-top: 12px; border: 1px solid #d8dee4; border-radius: 10px; background: #fff; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 14px; }
+.board-focus { margin-top: 12px; border: 1px solid #e3e6e9; border-radius: 10px; background: #fff; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 1px 2px rgba(31, 35, 40, 0.04), 0 2px 8px rgba(31, 35, 40, 0.04); }
 .board-focus-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .board-focus-title { margin: 0; font-size: 15px; font-weight: 650; color: #1f2328; }
 .board-focus-holiday { color: #57606a; font-weight: 500; }
-.board-focus-stats { margin: 4px 0 0; font-size: 11.5px; color: #8b949e; font-variant-numeric: tabular-nums; }
+.board-focus-stats { margin: 4px 0 0; font-size: 11.5px; color: #6e7781; font-variant-numeric: tabular-nums; }
 .board-focus-stats b { color: #1f2328; font-weight: 650; }
-.board-focus-sep { margin: 0 6px; color: #d0d7de; }
+.board-focus-sep { margin: 0 6px; color: #6e7781; }
 .board-focus-close { width: 24px; height: 24px; border: 1px solid #d8dee4; border-radius: 6px; background: #fff; color: #57606a; font-size: 15px; line-height: 1; cursor: pointer; }
 .board-focus-close:hover { background: #f6f8fa; color: #1f2328; }
 .board-focus-close:focus-visible { outline: 2px solid #b45309; outline-offset: 1px; }
 .board-focus-block { display: flex; flex-direction: column; gap: 6px; }
 .board-focus-sub { margin: 0; font-size: 12px; font-weight: 650; color: #1f2328; }
-.board-focus-hint { font-size: 11px; font-weight: 400; color: #a8b1ba; }
+.board-focus-hint { font-size: 11px; font-weight: 400; color: #6e7781; }
 
 @media (max-width: 900px) {
   .board-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }

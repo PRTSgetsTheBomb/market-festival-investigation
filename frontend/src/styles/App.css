@@ -133,7 +133,7 @@
 
 .section-hint {
   margin: 2px 0 0;
-  color: #888;
+  color: #6e7781;
   font-size: 12px;
 }
 
@@ -222,9 +222,10 @@
   border: 1px solid transparent;
   border-bottom: none;
   background: none;
-  color: #666;
+  color: #57606a;
   cursor: pointer;
   border-radius: 6px 6px 0 0;
+  transition: color 0.12s ease, background 0.12s ease;
 }
 
 .tab:hover {

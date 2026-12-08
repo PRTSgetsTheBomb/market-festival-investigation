@@ -99,6 +99,8 @@ VITE_IMAGE_BASE=http://<POS 主机的图片服务地址>
 
 前端会拼成 `${VITE_IMAGE_BASE}${ImageLoadPath}` 去取，取不到（404 / 跨域 / 断网）自动退回色块，不会出现破图。`/api/forecast` 的每行都带 `image` 字段，可以先用它确认覆盖率——圣诞 top 500 里 95% 有图片路径。
 
+Board 的 Top products 表格用的也是同一个 `VITE_IMAGE_BASE`（`src/api.ts` 的 `imageUrl()`），区别是它在商品名前放 24×24 缩略图：没有图片路径、没配 `VITE_IMAGE_BASE`、或加载失败时只是不显示缩略图，不会退回首字母色块。`/api/top-products` 每行带 `image_path`；2025 圣诞窗口内 1,443 个 $100+ SKU 里 1,388 个有图片路径（96%）。
+
 冒烟测试（含负例）：
 
 ```bash

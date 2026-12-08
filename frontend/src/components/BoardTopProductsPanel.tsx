@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type TopProductRow, type UpliftTotals } from '../api'
+import { api, imageUrl, type TopProductRow, type UpliftTotals } from '../api'
 import { num } from '../format'
 
 /** 面板 3：窗口内销量变动最大的 SKU，沿用上一版 Top products 的表格形态（code + 商品名 + 分类）。
@@ -132,12 +132,25 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup }: Props) 
                                 const placeholder = r.product_code === '291874'
                                 const name = (r.name ?? '').trim()
                                 const shown = name && /[^\s.]/.test(name) ? name : '—'
+                                const thumb = imageUrl(r.image_path)
                                 return (
                                     <tr key={r.product_code} className={placeholder ? 'is-placeholder' : undefined}>
                                         <td className="col-rank">{i + 1}</td>
                                         <td className="col-code">{r.product_code}</td>
                                         <td className="col-name">
-                                            <span className="board-mover-name" title={shown}>{shown}</span>
+                                            <span className="board-mover-namecell">
+                                                {thumb && (
+                                                    <img
+                                                        className="board-mover-thumb"
+                                                        src={thumb}
+                                                        alt=""
+                                                        loading="lazy"
+                                                        // 图片可能 404 或服务器抖动，加载失败就收起缩略图，不留破图标
+                                                        onError={(e) => { e.currentTarget.style.visibility = 'hidden' }}
+                                                    />
+                                                )}
+                                                <span className="board-mover-name" title={shown}>{shown}</span>
+                                            </span>
                                         </td>
                                         {!bizGroup && (
                                             <td>

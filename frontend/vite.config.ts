@@ -15,6 +15,14 @@ export default defineConfig({
       allow: [searchForWorkspaceRoot(projectRoot), realRoot],
     },
     port: 5173,
+    // 本项目经 junction（Desktop\dsh -> G:\dsh）打开，Windows 的目录变更通知
+    // 在这种路径上不可靠：文件明明改了，chokidar 收不到事件，HMR 全灭。
+    // 改用轮询扫描，顺带避开外部编辑器原子写入临时文件触发的 EBUSY 崩溃。
+    watch: {
+      usePolling: true,
+      interval: 500,
+      ignored: ['**/node_modules/**', '**/.git/**', '**/*.tmpdir/**', '**/*.tmp'],
+    },
     proxy: {
       '/api': {
         target: 'http://localhost:3000',

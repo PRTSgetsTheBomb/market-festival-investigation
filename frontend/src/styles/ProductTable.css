@@ -39,7 +39,7 @@
 }
 
 .product-table .muted {
-  color: #777;
+  color: #6e7781;
 }
 
 .product-table .strong {
@@ -48,7 +48,7 @@
 
 .product-table .col-rank {
   width: 36px;
-  color: #999;
+  color: #6e7781;
 }
 
 .product-table .col-code {
@@ -63,7 +63,7 @@
 
 .table-empty {
   margin: 16px 0;
-  color: #888;
+  color: #6e7781;
   font-size: 13px;
 }
 
@@ -138,7 +138,7 @@
 
 .flag-note-title {
   margin-bottom: 6px;
-  color: #888;
+  color: #6e7781;
 }
 
 .flag-note-groups {

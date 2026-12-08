@@ -58,8 +58,10 @@ export default function BoardPhasePanel({ holiday, yr, rows, loading, error }: P
                     if (!p) return ''
                     const row = rows[p.dataIndex]
                     if (!row) return ''
+                    // T00:00:00 强制按本地时区解析，避免 UTC 偏移把星期算错一天
+                    const weekday = new Date(`${row.d}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short' })
                     return [
-                        `<b>${row.d}</b> · ${row.holiday_phase}`,
+                        `<b>${row.d}</b> ${weekday} · ${row.holiday_phase}`,
                         `day ${row.day_offset}`,
                         `sales ${money(row.sales)} / day`,
                         `qty ${num(row.qty)}`,

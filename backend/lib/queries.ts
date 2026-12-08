@@ -108,7 +108,8 @@ export async function getTopProducts(
                 ROUND(l.expect_sales, 2) AS expect_sales,
                 ROUND(l.uplift, 2) AS uplift,
                 l.ratio,
-                l.flag
+                l.flag,
+                p.ImageLoadPath AS image_path
         FROM c_sku_lift l
         LEFT JOIN product p ON p.ProductCode = l.product_code
         LEFT JOIN c_category_map m ON m.category_name = p.CategoryName
