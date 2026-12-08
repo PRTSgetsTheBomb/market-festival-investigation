@@ -257,7 +257,7 @@ export const api = {
     comparison: (holiday: string, yr?: number) =>
         get<ComparisonRow>('/comparison', { holiday, yr }),
 
-    topProducts: (holiday: string, yr: number, limit = 20, dir: 'asc' | 'desc' = 'desc', minDuring = 0) =>
+    topProducts: (holiday: string, yr: number, limit = 20, dir: 'asc' | 'desc' = 'desc', minDuring = 0, bizGroup?: string) =>
         get<TopProductRow>('/top-products', {
             holiday,
             yr,
@@ -265,6 +265,7 @@ export const api = {
             dir,
             // 0 表示不设门槛，别把 min_during=0 发过去，省得后端当成显式条件
             min_during: minDuring > 0 ? minDuring : undefined,
+            biz_group: bizGroup,
         }),
 
     forecast: (

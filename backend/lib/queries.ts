@@ -66,10 +66,20 @@ export async function getComparison(holiday: string, yr?: number): Promise<Compa
 }
 
 /**
+ * 分类表达式：c_category_map 把 product.CategoryName 映射成和 c_daily_group 同一套 biz_group，
+ * 这样商品层和品类层的分组名完全一致，可以按品类下钻。
+ * 291874（SPECIAL PRICE $1）挂在 12.NO PRICE 下，按 c_daily_group 的规则单独算作 Manual Price。
+ * 注意别名必须和下面 FROM 里的别名一致（l / p / m）。
+ */
+const CATEGORY_EXPR = `CASE WHEN l.product_code = '291874' THEN 'Manual Price'
+                           ELSE COALESCE(m.biz_group, 'Uncategorised') END`
+
+/**
  * 获取节假日期间销量变动最大的商品明细。
  * dir = 'desc' 是按增量排的爆款，'asc' 是按降幅排的掉队商品（今年别再压货的名单）。
  * minDuring 用来挡掉窗口内只卖了几十块的 SKU：c_sku_lift 里 8,810 行有 5,949 行是 flag='small'
  * （窗口销售额 ≤ $100），它们按绝对增量排不出内容，只会把榜单填满。
+ * bizGroup 限定到单个品类，供分类下钻使用。
  */
 export async function getTopProducts(
     holiday: string,
@@ -77,22 +87,23 @@ export async function getTopProducts(
     limit: number,
     dir: 'asc' | 'desc' = 'desc',
     minDuring = 0,
+    bizGroup?: string,
 ): Promise<TopProductRow[]> {
     const params: unknown[] = [holiday, yr]
     let extra = ''
     if(minDuring > 0) {
-        extra = ' AND l.during_sales >= ?'
+        extra += ' AND l.during_sales >= ?'
         params.push(minDuring)
+    }
+    if(bizGroup) {
+        extra += ` AND ${CATEGORY_EXPR} = ?`
+        params.push(bizGroup)
     }
     params.push(limit)
     return q<TopProductRow> (
-        // 分类用 c_category_map 映射成和 c_daily_group 同一套 biz_group，
-        // 这样 Top products 的 category 能和 Category index 的柱子对上；
-        // 291874（SPECIAL PRICE $1）挂在 12.NO PRICE 下，按 c_daily_group 的规则单独算作 Manual Price
         `SELECT l.product_code, 
                 COALESCE(NULLIF(p.ChineseName, ''), NULLIF(p.KoreanName, ''), p.Description) AS name,
-                CASE WHEN l.product_code = '291874' THEN 'Manual Price'
-                     ELSE COALESCE(m.biz_group, 'Uncategorised') END AS category,
+                ${CATEGORY_EXPR} AS category,
                 ROUND(l.during_sales, 2) AS during_sales,
                 ROUND(l.expect_sales, 2) AS expect_sales,
                 ROUND(l.uplift, 2) AS uplift,
@@ -110,26 +121,33 @@ export async function getTopProducts(
 
 /**
  * 同一批 SKU 的增量总和：回答「这个节日到底多卖了多少」。
- * 和 Top products 用同一个 minDuring，保证标题里的数字和下面列表的口径一致。
+ * 和 Top products 用同一个 minDuring / bizGroup，保证标题里的数字和下面列表的口径一致。
  */
 export async function getUpliftTotals(
     holiday: string,
     yr: number,
     minDuring = 0,
+    bizGroup?: string,
 ): Promise<UpliftTotalRow> {
     const params: unknown[] = [holiday, yr]
     let extra = ''
     if(minDuring > 0) {
-        extra = ' AND during_sales >= ?'
+        extra += ' AND l.during_sales >= ?'
         params.push(minDuring)
+    }
+    if(bizGroup) {
+        extra += ` AND ${CATEGORY_EXPR} = ?`
+        params.push(bizGroup)
     }
     const [row] = await q<UpliftTotalRow>(
         `SELECT COUNT(*) AS skus,
-                SUM(uplift > 0) AS skus_up,
-                SUM(uplift < 0) AS skus_down,
-                ROUND(SUM(uplift), 2) AS net_uplift
-           FROM c_sku_lift
-          WHERE holiday = ? AND yr = ?${extra}`,
+                SUM(l.uplift > 0) AS skus_up,
+                SUM(l.uplift < 0) AS skus_down,
+                ROUND(SUM(l.uplift), 2) AS net_uplift
+           FROM c_sku_lift l
+           LEFT JOIN product p ON p.ProductCode = l.product_code
+           LEFT JOIN c_category_map m ON m.category_name = p.CategoryName
+          WHERE l.holiday = ? AND l.yr = ?${extra}`,
         params,
     )
     return row ?? { skus: 0, skus_up: 0, skus_down: 0, net_uplift: 0 }

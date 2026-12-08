@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
-import { api, HOLIDAYS, type SummaryRow, type TrendRow } from '../api'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { api, HOLIDAYS, type ComparisonRow, type SummaryRow, type TrendRow } from '../api'
 import { money, num } from '../format'
 import BoardPhasePanel from './BoardPhasePanel'
 import BoardCategoryPanel from './BoardCategoryPanel'
 import BoardTopProductsPanel from './BoardTopProductsPanel'
+import CategoryFocus from './CategoryFocus'
 import '../styles/RetailBoard.css'
 
 interface BoardTab {
@@ -36,6 +37,11 @@ export default function RetailBoard() {
     const [holiday, setHoliday] = useState<string>(DEFAULT_HOLIDAY)
     // null = 跟随该节日最新的年份；用户点过年份才固定下来
     const [pickedYear, setPickedYear] = useState<number | null>(null)
+    // 分类下钻：记住打开时的节日与年份，换掉之后自动失效
+    const [focus, setFocus] = useState<
+        { holiday: string; yr: number; row: ComparisonRow; storeTotal: number } | null
+    >(null)
+    const focusRef = useRef<HTMLDivElement>(null)
 
     // 一次把该节日所有年份的日序列取回来：既供面板 1 画图，也用来算「这个节日到底有哪几年」
     const [trend, setTrend] = useState<TrendRow[]>([])
@@ -94,6 +100,15 @@ export default function RetailBoard() {
               : null
 
     const yearRows = useMemo(() => trend.filter((r) => r.yr === yr), [trend, yr])
+
+    // 换了节日或年份，之前打开的分类视图就失效了
+    const activeFocus = focus && focus.holiday === holiday && focus.yr === yr ? focus : null
+
+    // 打开后滚过去，否则点击发生在页面中部、新内容在下方看不见
+    useEffect(() => {
+        if (!activeFocus) return
+        focusRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, [activeFocus])
 
     const basket =
         summary && summary.orders > 0 && summary.revenue > 0
@@ -206,13 +221,31 @@ export default function RetailBoard() {
                                 error={trendError}
                             />
                         ) : p.id === 'category' ? (
-                            <BoardCategoryPanel holiday={holiday} yr={yr} />
+                            <BoardCategoryPanel
+                                holiday={holiday}
+                                yr={yr}
+                                onPick={(row, storeTotal) => setFocus({ holiday, yr, row, storeTotal })}
+                                activeGroup={activeFocus?.row.biz_group ?? null}
+                            />
                         ) : (
                             <BoardTopProductsPanel holiday={holiday} yr={yr} />
                         )}
                     </article>
                 ))}
             </section>
+
+            {/* 分类下钻：点上面的品类名就展开，页面自己滚过去 */}
+            {activeFocus && (
+                <div ref={focusRef}>
+                    <CategoryFocus
+                        holiday={holiday}
+                        yr={activeFocus.yr}
+                        row={activeFocus.row}
+                        storeTotal={activeFocus.storeTotal}
+                        onClose={() => setFocus(null)}
+                    />
+                </div>
+            )}
         </div>
     )
 }

@@ -63,6 +63,12 @@
 .board-cat-num { text-align: right; color: #57606a; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .board-cat-share { color: #8b949e; }
 .board-cat-partial { margin-left: 3px; color: #b45309; }
+/* 品类名是下钻入口：做成按钮但保持文字外观 */
+.board-cat-pick { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-bottom: 1px solid transparent; }
+.board-cat-pick:hover { color: #0969da; border-bottom-color: #0969da; }
+.board-cat-pick.is-active { color: #0969da; border-bottom-color: #0969da; font-weight: 650; }
+.board-cat-pick:focus-visible { outline: 2px solid #b45309; outline-offset: 1px; border-radius: 2px; }
+.board-cat-hint { color: #c2c9d0; }
 .board-cat-note { margin: 0; font-size: 10.5px; line-height: 1.5; color: #a8b1ba; }
 .board-cat-mark { color: #b45309; }
 .board-cat-bar-cell { width: 44%; }
@@ -110,6 +116,21 @@
 .board-mover-name { display: block; max-width: 52ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1f2328; }
 .board-mover-note { padding: 8px 0 0; font-size: 10.5px; line-height: 1.6; color: #a8b1ba; }
 .board-mover-note b { color: #8b949e; font-weight: 600; }
+
+/* 分类下钻：一个节日 × 一个品类，日曲线 + 品类内商品清单 */
+.board-focus { margin-top: 12px; border: 1px solid #d8dee4; border-radius: 10px; background: #fff; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 14px; }
+.board-focus-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.board-focus-title { margin: 0; font-size: 15px; font-weight: 650; color: #1f2328; }
+.board-focus-holiday { color: #57606a; font-weight: 500; }
+.board-focus-stats { margin: 4px 0 0; font-size: 11.5px; color: #8b949e; font-variant-numeric: tabular-nums; }
+.board-focus-stats b { color: #1f2328; font-weight: 650; }
+.board-focus-sep { margin: 0 6px; color: #d0d7de; }
+.board-focus-close { width: 24px; height: 24px; border: 1px solid #d8dee4; border-radius: 6px; background: #fff; color: #57606a; font-size: 15px; line-height: 1; cursor: pointer; }
+.board-focus-close:hover { background: #f6f8fa; color: #1f2328; }
+.board-focus-close:focus-visible { outline: 2px solid #b45309; outline-offset: 1px; }
+.board-focus-block { display: flex; flex-direction: column; gap: 6px; }
+.board-focus-sub { margin: 0; font-size: 12px; font-weight: 650; color: #1f2328; }
+.board-focus-hint { font-size: 11px; font-weight: 400; color: #a8b1ba; }
 
 @media (max-width: 900px) {
   .board-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }

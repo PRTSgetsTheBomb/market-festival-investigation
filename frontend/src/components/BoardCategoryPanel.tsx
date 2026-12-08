@@ -49,9 +49,13 @@ type SortKey = 'sales' | 'index'
 interface Props {
     holiday: string
     yr: number
+    /** 点品类名时回传整行数据与该节日全店窗口总额，由 Board 打开这个品类的下钻视图 */
+    onPick?: (row: ComparisonRow, storeTotal: number) => void
+                /** 当前下钻中的品类，用于高亮 */
+    activeGroup?: string | null
 }
 
-export default function BoardCategoryPanel({ holiday, yr }: Props) {
+export default function BoardCategoryPanel({ holiday, yr, onPick, activeGroup }: Props) {
     const [rows, setRows] = useState<ComparisonRow[]>([])
     const [sort, setSort] = useState<SortKey>('sales')
     const [loading, setLoading] = useState(true)
@@ -107,6 +111,9 @@ export default function BoardCategoryPanel({ holiday, yr }: Props) {
                     {loading && rows.length === 0
                         ? 'loading…'
                         : `${rows.length} categories · ${money(total)} during the window`}
+                    {onPick && !loading && rows.length > 0 && (
+                        <span className="board-cat-hint"> · click a category to drill in</span>
+                    )}
                 </span>
                 <span className="board-years" role="group" aria-label="Sort categories">
                     <button
@@ -162,7 +169,23 @@ export default function BoardCategoryPanel({ holiday, yr }: Props) {
                                     title={`${r.biz_group}: ${money(r.sales_day)}/day vs ${money(r.expect_day)} on a normal weekday · ${money(r.total)} over ${r.days} day(s)`}
                                 >
                                     <th scope="row">
-                                        {r.biz_group}
+                                        {onPick ? (
+                                            <button
+                                                type="button"
+                                                className={
+                                                    r.biz_group === activeGroup
+                                                        ? 'board-cat-pick is-active'
+                                                        : 'board-cat-pick'
+                                                }
+                                                aria-pressed={r.biz_group === activeGroup}
+                                                title={`Open ${r.biz_group} for ${holiday} ${yr}`}
+                                                onClick={() => onPick(r, total)}
+                                            >
+                                                {r.biz_group}
+                                            </button>
+                                        ) : (
+                                            r.biz_group
+                                        )}
                                         {/* 该品类只有部分日期有销售（如 In-store Food 只在节中卖过 1 天），指数参考价值打折 */}
                                         {r.days < maxDays && (
                                             <span className="board-cat-partial" title={`only ${r.days} of ${maxDays} days have sales`}>

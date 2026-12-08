@@ -5,12 +5,16 @@ import { num } from '../format'
 /** 面板 3：窗口内销量变动最大的 SKU，沿用上一版 Top products 的表格形态（code + 商品名 + 分类）。
  *  数据来自 /api/top-products（c_sku_lift），uplift = 窗口销售额 − 平常同期的应得销售额。
  *
- *  默认「涨」是补货名单，「跌」是不该再压货的名单——后者现有 Restock 页面完全看不到。 */
+ *  默认「涨」是补货名单，「跌」是不该再压货的名单——后者现有 Restock 页面完全看不到。
+ *  传了 bizGroup 就只在这个品类里排，供分类下钻使用。 */
 
 /** c_sku_lift 里 flag='small' 就是窗口内销售额 ≤ $100 的 SKU（圣诞 8,810 行里占 5,949 行）。
  *  按绝对增量排序时它们只会把榜单填满，所以直接用同一门槛挡掉。 */
 const MIN_DURING = 100
 const LIMIT = 10
+
+/** 下钻到单个品类时列本来就长，多给几行 */
+const LIMIT_FOCUS = 15
 
 const HEAD_TIP = {
     category: 'Business group, the same taxonomy the Revenue by category panel uses.',
@@ -38,9 +42,11 @@ function signedMoney(v: number): string {
 interface Props {
     holiday: string
     yr: number
+    /** 只看这个品类（分类下钻）；不传则全店 */
+    bizGroup?: string
 }
 
-export default function BoardTopProductsPanel({ holiday, yr }: Props) {
+export default function BoardTopProductsPanel({ holiday, yr, bizGroup }: Props) {
     const [dir, setDir] = useState<'desc' | 'asc'>('desc')
     const [rows, setRows] = useState<TopProductRow[]>([])
     const [totals, setTotals] = useState<UpliftTotals | null>(null)
@@ -51,7 +57,7 @@ export default function BoardTopProductsPanel({ holiday, yr }: Props) {
         let cancelled = false
         setLoading(true)
         setError(null)
-        api.topProducts(holiday, yr, LIMIT, dir, MIN_DURING)
+        api.topProducts(holiday, yr, bizGroup ? LIMIT_FOCUS : LIMIT, dir, MIN_DURING, bizGroup)
             .then((res) => {
                 if (cancelled) return
                 setRows(res.data)
@@ -66,7 +72,7 @@ export default function BoardTopProductsPanel({ holiday, yr }: Props) {
         return () => {
             cancelled = true
         }
-    }, [holiday, yr, dir])
+    }, [holiday, yr, dir, bizGroup])
 
     return (
         <div className="board-movers">
@@ -111,7 +117,8 @@ export default function BoardTopProductsPanel({ holiday, yr }: Props) {
                                 <th className="col-rank">#</th>
                                 <th className="col-code">code</th>
                                 <th className="col-name">product</th>
-                                <Head tip={HEAD_TIP.category}>category</Head>
+                                {/* 下钻时每行都是同一个品类，这一列只是重复 */}
+                                {!bizGroup && <Head tip={HEAD_TIP.category}>category</Head>}
                                 <Head tip={HEAD_TIP.during} right>during</Head>
                                 <Head tip={HEAD_TIP.expected} right>expected</Head>
                                 <Head tip={HEAD_TIP.uplift} right>uplift</Head>
@@ -132,9 +139,11 @@ export default function BoardTopProductsPanel({ holiday, yr }: Props) {
                                         <td className="col-name">
                                             <span className="board-mover-name" title={shown}>{shown}</span>
                                         </td>
-                                        <td>
-                                            <span className={`cat-pill cat-${groupSlug(r.category)}`}>{r.category}</span>
-                                        </td>
+                                        {!bizGroup && (
+                                            <td>
+                                                <span className={`cat-pill cat-${groupSlug(r.category)}`}>{r.category}</span>
+                                            </td>
+                                        )}
                                         <td className="num">{num(r.during_sales)}</td>
                                         <td className="num muted">{num(r.expect_sales)}</td>
                                         <td className={r.uplift < 0 ? 'num strong is-down' : 'num strong is-up'}>
@@ -148,7 +157,7 @@ export default function BoardTopProductsPanel({ holiday, yr }: Props) {
                         </tbody>
                         <tfoot>
                             <tr>
-                                <td colSpan={9} className="board-mover-note">
+                                <td colSpan={bizGroup ? 8 : 9} className="board-mover-note">
                                     ratio = during ÷ expected, matched on weekday. flag:
                                     {' '}<b>spike</b> ≥ 2× · <b>up</b> 1.2–2× · <b>flat</b> 0.8–1.2× · <b>down</b> &lt; 0.8× ·
                                     {' '}<b>seasonal</b> barely sells outside the holiday · <b>new</b> never sold before it.
