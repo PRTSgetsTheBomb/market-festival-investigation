@@ -142,57 +142,57 @@ export default function RetailBoard() {
                             : `${holiday} ${yr} · every panel below is on this year`}
                     </p>
                 </div>
-                <div className="board-head-right">
-                    <nav className="board-nav" aria-label="Board sections">
-                        {BOARD_TABS.map((t) => (
-                            <button
-                                key={t.id}
-                                type="button"
-                                className={t.ready ? 'board-pill board-pill--on' : 'board-pill'}
-                                disabled={!t.ready}
-                                title={t.ready ? undefined : 'Not built yet'}
-                            >
-                                {t.label}
-                            </button>
-                        ))}
-                    </nav>
-                    <span className="board-meta">
-                        <label className="board-select">
-                            <span className="board-select-label">Holiday</span>
-                            <select
-                                className="board-holiday"
-                                value={holiday}
-                                aria-label="Holiday"
-                                onChange={(e) => {
-                                    setHoliday(e.target.value)
-                                    // 换节日后年份要重新挑：多数节日有 2026，圣诞只到 2025
-                                    setPickedYear(null)
-                                }}
-                            >
-                                {HOLIDAYS.map((h) => (
-                                    <option key={h} value={h}>{h}</option>
-                                ))}
-                            </select>
-                        </label>
-                        <span className="board-years" role="group" aria-label="Snapshot year">
-                            {years.map((y) => (
-                                <button
-                                    key={y}
-                                    type="button"
-                                    className={y === yr ? 'board-year is-active' : 'board-year'}
-                                    aria-pressed={y === yr}
-                                    onClick={() => setPickedYear(y)}
-                                >
-                                    {y}
-                                </button>
-                            ))}
-                        </span>
-                        <span className="board-range">
-                            {summary ? `${summary.d_start} → ${summary.d_end}` : '2022-12-01 → 2026-10-22'}
-                        </span>
-                    </span>
-                </div>
+                <nav className="board-nav" aria-label="Board sections">
+                    {BOARD_TABS.map((t) => (
+                        <button
+                            key={t.id}
+                            type="button"
+                            className={t.ready ? 'board-pill board-pill--on' : 'board-pill'}
+                            disabled={!t.ready}
+                            title={t.ready ? undefined : 'Not built yet'}
+                        >
+                            {t.label}
+                        </button>
+                    ))}
+                </nav>
             </header>
+
+            {/* 控制条吸顶：页面很长，滚到分类或商品表时还得能换节日/年份 */}
+            <div className="board-controls">
+                <label className="board-select">
+                    <span className="board-select-label">Holiday</span>
+                    <select
+                        className="board-holiday"
+                        value={holiday}
+                        aria-label="Holiday"
+                        onChange={(e) => {
+                            setHoliday(e.target.value)
+                            // 换节日后年份要重新挑：多数节日有 2026，圣诞只到 2025
+                            setPickedYear(null)
+                        }}
+                    >
+                        {HOLIDAYS.map((h) => (
+                            <option key={h} value={h}>{h}</option>
+                        ))}
+                    </select>
+                </label>
+                <span className="board-years" role="group" aria-label="Snapshot year">
+                    {years.map((y) => (
+                        <button
+                            key={y}
+                            type="button"
+                            className={y === yr ? 'board-year is-active' : 'board-year'}
+                            aria-pressed={y === yr}
+                            onClick={() => setPickedYear(y)}
+                        >
+                            {y}
+                        </button>
+                    ))}
+                </span>
+                <span className="board-range">
+                    {summary ? `${summary.d_start} → ${summary.d_end}` : '2022-12-01 → 2026-10-22'}
+                </span>
+            </div>
 
             <section className="board-kpis" aria-label="Headline figures">
                 {kpis.map((k) => (
@@ -236,7 +236,7 @@ export default function RetailBoard() {
 
             {/* 分类下钻：点上面的品类名就展开，页面自己滚过去 */}
             {activeFocus && (
-                <div ref={focusRef}>
+                <div ref={focusRef} className="board-focus-anchor">
                     <CategoryFocus
                         holiday={holiday}
                         yr={activeFocus.yr}

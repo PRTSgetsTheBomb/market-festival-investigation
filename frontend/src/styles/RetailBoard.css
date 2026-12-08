@@ -1,16 +1,32 @@
 .board { margin-top: 8px; }
 
-.board-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; }
+.board-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
 .board-title { margin: 0; font-size: 18px; font-weight: 650; color: #1f2328; }
 .board-sub { margin: 4px 0 0; font-size: 11.5px; color: #8b949e; }
-.board-head-right { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
 .board-nav { display: flex; flex-wrap: wrap; gap: 6px; }
 .board-pill { padding: 5px 12px; border: 1px solid #d8dee4; border-radius: 999px; background: #fff; color: #57606a; font-size: 11.5px; cursor: pointer; }
 .board-pill--on { background: #1f2328; border-color: #1f2328; color: #fff; }
 .board-pill:disabled { cursor: not-allowed; color: #a8b1ba; background: #f6f8fa; }
 .board-range { font-size: 11px; color: #8b949e; border: 1px solid #e3e6e9; border-radius: 6px; padding: 3px 8px; background: #fff; }
-/* 年份切换放在头部，三个面板共用；区间标签排在它右边 */
-.board-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* 控制条吸顶：负边距 + 同值内边距让底色铺满 .app 的 24px 内边距，
+   滚动时内容不会从两侧漏出来（与旧版 .topbar 同一套做法） */
+.board-controls {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 -24px 12px;
+  padding: 8px 24px;
+  background: #fff;
+  border-bottom: 1px solid #ececec;
+}
+/* 区间标签靠右，把左侧的节日与年份留在视线最容易扫到的位置 */
+.board-controls .board-range { margin-left: auto; }
+/* 下钻区块滚进来时不要被吸顶条盖住 */
+.board-focus-anchor { scroll-margin-top: 56px; }
 /* 节日下拉：沿用原生 select，但收窄到和年份按钮同一行高度 */
 .board-select { display: inline-flex; align-items: center; gap: 6px; }
 .board-select-label { font-size: 10px; color: #a8b1ba; text-transform: uppercase; letter-spacing: 0.02em; }
