@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { api, type SummaryRow } from '../api'
+import { useEffect, useMemo, useState } from 'react'
+import { api, HOLIDAYS, type SummaryRow, type TrendRow } from '../api'
 import { money, num } from '../format'
 import BoardPhasePanel from './BoardPhasePanel'
 import BoardCategoryPanel from './BoardCategoryPanel'
@@ -21,10 +21,8 @@ const BOARD_TABS: BoardTab[] = [
     { id: 'delivery', label: 'Shipment & Delivery Analysis', ready: false },
 ]
 
-/** 三个面板看的是同一个年份：放在头部统一切换，省得每个面板各挂一个下拉框。
- *  快照止于 2026-10-22，2026 圣诞窗口整段在数据之外，所以给到 2025。 */
-const YEARS = [2023, 2024, 2025] as const
-const DEFAULT_YEAR = 2025
+/** 默认节日：COO 指定先按今年圣诞和新年做样例 */
+const DEFAULT_HOLIDAY = 'Christmas & New Year'
 
 const PANELS = [
     { id: 'phase', title: 'Before / during / after the holiday', wide: false },
@@ -35,7 +33,14 @@ const PANELS = [
 
 export default function RetailBoard() {
     const [summary, setSummary] = useState<SummaryRow | null>(null)
-    const [yr, setYr] = useState<number>(DEFAULT_YEAR)
+    const [holiday, setHoliday] = useState<string>(DEFAULT_HOLIDAY)
+    // null = 跟随该节日最新的年份；用户点过年份才固定下来
+    const [pickedYear, setPickedYear] = useState<number | null>(null)
+
+    // 一次把该节日所有年份的日序列取回来：既供面板 1 画图，也用来算「这个节日到底有哪几年」
+    const [trend, setTrend] = useState<TrendRow[]>([])
+    const [trendLoading, setTrendLoading] = useState(true)
+    const [trendError, setTrendError] = useState<string | null>(null)
 
     useEffect(() => {
         let cancelled = false
@@ -50,6 +55,45 @@ export default function RetailBoard() {
             cancelled = true
         }
     }, [])
+
+    useEffect(() => {
+        let cancelled = false
+        setTrendLoading(true)
+        setTrendError(null)
+        api.trend(holiday)
+            .then((res) => {
+                if (!cancelled) setTrend(res.data)
+            })
+            .catch((e: unknown) => {
+                if (!cancelled) {
+                    setTrend([])
+                    setTrendError(e instanceof Error ? e.message : 'Could not load the trend')
+                }
+            })
+            .finally(() => {
+                if (!cancelled) setTrendLoading(false)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [holiday])
+
+    // 只认「节日当天有销售」的年份，而不是有任意一行日期的年份：
+    // Christmas 2026 整段在快照之外（0 行），Melbourne Cup 2026 只有节前 3 天，
+    // 两者列出来都只会得到一张残缺的图，而品类与商品两个面板完全没有数据。
+    // 用这个口径后，11 个节日的可选年份与 c_index_dow / c_sku_lift 完全一致。
+    const years = useMemo(() => {
+        const during = new Set(trend.filter((r) => r.holiday_phase === 'during').map((r) => r.yr))
+        return Array.from(during).sort((a, b) => a - b)
+    }, [trend])
+    const yr =
+        pickedYear != null && years.includes(pickedYear)
+            ? pickedYear
+            : years.length > 0
+              ? years[years.length - 1]
+              : null
+
+    const yearRows = useMemo(() => trend.filter((r) => r.yr === yr), [trend, yr])
 
     const basket =
         summary && summary.orders > 0 && summary.revenue > 0
@@ -76,9 +120,11 @@ export default function RetailBoard() {
         <div className="board">
             <header className="board-head">
                 <div className="board-headline">
-                    <h2 className="board-title">Christmas Retail Sales &amp; Marketing Analysis</h2>
+                    <h2 className="board-title">{holiday} — retail sales &amp; marketing analysis</h2>
                     <p className="board-sub">
-                        Christmas {yr} · every panel below is on this year
+                        {yr == null
+                            ? 'no daily sales in the snapshot for this holiday yet'
+                            : `${holiday} ${yr} · every panel below is on this year`}
                     </p>
                 </div>
                 <div className="board-head-right">
@@ -96,14 +142,31 @@ export default function RetailBoard() {
                         ))}
                     </nav>
                     <span className="board-meta">
+                        <label className="board-select">
+                            <span className="board-select-label">Holiday</span>
+                            <select
+                                className="board-holiday"
+                                value={holiday}
+                                aria-label="Holiday"
+                                onChange={(e) => {
+                                    setHoliday(e.target.value)
+                                    // 换节日后年份要重新挑：多数节日有 2026，圣诞只到 2025
+                                    setPickedYear(null)
+                                }}
+                            >
+                                {HOLIDAYS.map((h) => (
+                                    <option key={h} value={h}>{h}</option>
+                                ))}
+                            </select>
+                        </label>
                         <span className="board-years" role="group" aria-label="Snapshot year">
-                            {YEARS.map((y) => (
+                            {years.map((y) => (
                                 <button
                                     key={y}
                                     type="button"
                                     className={y === yr ? 'board-year is-active' : 'board-year'}
                                     aria-pressed={y === yr}
-                                    onClick={() => setYr(y)}
+                                    onClick={() => setPickedYear(y)}
                                 >
                                     {y}
                                 </button>
@@ -129,12 +192,23 @@ export default function RetailBoard() {
                 {PANELS.map((p) => (
                     <article key={p.id} className={p.wide ? 'board-panel board-panel--wide' : 'board-panel'}>
                         <h3 className="board-panel-title">{p.title}</h3>
-                        {p.id === 'phase' ? (
-                            <BoardPhasePanel yr={yr} />
+                        {/* 没有可用年份时不渲染面板，免得三个空图各写一句"没有数据" */}
+                        {yr == null ? (
+                            <p className="board-phase-loading">
+                                {trendLoading ? 'loading…' : 'No daily sales in the snapshot for this holiday.'}
+                            </p>
+                        ) : p.id === 'phase' ? (
+                            <BoardPhasePanel
+                                holiday={holiday}
+                                yr={yr}
+                                rows={yearRows}
+                                loading={trendLoading}
+                                error={trendError}
+                            />
                         ) : p.id === 'category' ? (
-                            <BoardCategoryPanel yr={yr} />
+                            <BoardCategoryPanel holiday={holiday} yr={yr} />
                         ) : (
-                            <BoardTopProductsPanel yr={yr} />
+                            <BoardTopProductsPanel holiday={holiday} yr={yr} />
                         )}
                     </article>
                 ))}

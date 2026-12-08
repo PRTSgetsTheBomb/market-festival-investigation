@@ -3,6 +3,8 @@ export interface TrendRow {
     d: string
     day_offset: number,
     holiday_phase: 'before' | 'during' | 'after'
+    /** 节日的 yr（事件所在年），跨年窗口不会混在一起 */
+    yr: number
     biz_group?: string
     sales: number
     qty: number 

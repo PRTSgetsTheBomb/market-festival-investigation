@@ -16,7 +16,7 @@ export async function getTrend(holiday: string, bizGroup?: string, yr?: number):
             params.push(yr)
         }
         return q<TrendRow> (
-            `SELECT c.d, c.day_offset, c.holiday_phase, g.biz_group,
+            `SELECT c.d, c.day_offset, c.holiday_phase, c.yr, g.biz_group,
                     ROUND(g.sales, 2) AS sales, ROUND(g.qty, 2) AS qty
                 FROM ${CAL} c
                 JOIN ${GRP} g ON g.d = c.d
@@ -33,12 +33,12 @@ export async function getTrend(holiday: string, bizGroup?: string, yr?: number):
         params.push(yr)
     }
     return q<TrendRow> (
-        `SELECT c.d, c.day_offset, c.holiday_phase, 
+        `SELECT c.d, c.day_offset, c.holiday_phase, c.yr,
             ROUND(SUM(g.sales), 2) AS sales, ROUND(SUM(g.qty), 2) AS qty
             FROM ${CAL} c
             JOIN ${GRP} g ON g.d = c.d
         WHERE ${where}
-        GROUP BY c.d, c.day_offset, c.holiday_phase
+        GROUP BY c.d, c.day_offset, c.holiday_phase, c.yr
         ORDER BY c.day_offset`,
         params,
     )

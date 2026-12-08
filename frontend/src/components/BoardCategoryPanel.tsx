@@ -2,13 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, type ComparisonRow } from '../api'
 import { money } from '../format'
 
-/** 面板 2：圣诞窗口里各品类的表现，指数 = 窗口日均 ÷ 平常同星期几的日均。
+/** 面板 2：窗口里各品类的表现，指数 = 窗口日均 ÷ 平常同星期几的日均。
  *  数据来自 /api/comparison（c_index_dow），各品类 sales_day × days 加起来就是面板 1 的 during 总额。
  *
  *  只画指数会误导：Baby 指数 1.67 但一天只卖 $26，所以金额与占比必须同时在场，
  *  排序默认按窗口收入（钱从哪来），可切到按指数（谁反应最大）。 */
-
-const HOLIDAY = 'Christmas & New Year'
 
 /** 与 ComparisonChart 同一套三档语义，两个视图对同一组数字的说法要一致 */
 function tone(idx: number): 'hot' | 'warm' | 'cold' {
@@ -28,10 +26,11 @@ function bar(idx: number): { left: number; width: number } {
 type SortKey = 'sales' | 'index'
 
 interface Props {
+    holiday: string
     yr: number
 }
 
-export default function BoardCategoryPanel({ yr }: Props) {
+export default function BoardCategoryPanel({ holiday, yr }: Props) {
     const [rows, setRows] = useState<ComparisonRow[]>([])
     const [sort, setSort] = useState<SortKey>('sales')
     const [loading, setLoading] = useState(true)
@@ -41,7 +40,7 @@ export default function BoardCategoryPanel({ yr }: Props) {
         let cancelled = false
         setLoading(true)
         setError(null)
-        api.comparison(HOLIDAY, yr)
+        api.comparison(holiday, yr)
             .then((res) => {
                 if (!cancelled) setRows(res.data)
             })
@@ -54,7 +53,7 @@ export default function BoardCategoryPanel({ yr }: Props) {
         return () => {
             cancelled = true
         }
-    }, [yr])
+    }, [holiday, yr])
 
     const view = useMemo(() => {
         const withTotal = rows.map((r) => ({ ...r, total: r.sales_day * r.days }))
@@ -100,7 +99,7 @@ export default function BoardCategoryPanel({ yr }: Props) {
             {error && <p className="board-phase-error">{error}</p>}
 
             {rows.length > 0 && (
-                <table className="board-cat-table" aria-label={`Category performance for the ${yr} Christmas window, ordered by ${sort === 'sales' ? 'window revenue' : 'index'}`}>
+                <table className="board-cat-table" aria-label={`Category performance for the ${yr} ${holiday} window, ordered by ${sort === 'sales' ? 'window revenue' : 'index'}`}>
                     <thead>
                         <tr>
                             <th scope="col">Category</th>

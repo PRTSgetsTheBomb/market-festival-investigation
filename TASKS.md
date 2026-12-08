@@ -49,6 +49,7 @@
 | 21 | 合并三个标签页 | **done** | 顶部只剩 Board 一个标签；Analysis 的四张图与 Restock plan 都挂在同一页上（Board 骨架 → 分析区 → Restock） |
 | 22 | 把分析区搬进面板 | todo | 现在占位面板在上、真实图表在下，出现"空框在前"。应把 yoy / 日序列 / 品类 / Top 商品分别放进四个面板，删掉下面重复的 section |
 | 23 | 页头收敛 | todo | 页面有两个标题（Holiday Sales Inspect + Christmas Retail Sales…），合并成一行 |
+| 24 | 节日切换入口 | **done** | TopBar 的三个下拉随旧分析区一起被 `SHOW_LEGACY = false` 关掉，Board 完全没有换节日的入口。现在节日下拉放进 Board 头部（11 个白名单节日，默认仍是 Christmas & New Year）。年份按钮改为按「该节日有节日当天销售」生成：Christmas 只到 2025（2026 窗口整段在快照外，0 行），Melbourne Cup 也只到 2025（2026 只有节前 3 天），其余节日到 2026；这个口径下 11 个节日的可选年份与 `c_index_dow` / `c_sku_lift` 完全一致。`/api/trend` 新增 `yr` 字段，Board 一次取回该节日所有年份——既供面板 1 画图，也用来算可选年份，省掉一次重复请求。Category 下拉不带回：面板 2 本身就是按品类展开的，没有"单品类"语境。 |
 
 ## 口径变更记录
 

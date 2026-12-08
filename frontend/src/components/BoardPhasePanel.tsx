@@ -1,14 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { EChartsOption } from 'echarts'
-import { api, type TrendRow } from '../api'
+import type { TrendRow } from '../api'
 import Chart from './Chart'
 import { money, num } from '../format'
 
 /** 面板 1：节前 / 节中 / 节后的每日销售额，按 day_offset 对齐到节日。
  *  数据来自 /api/trend（c_calendar + c_daily_group 按天汇总成全店）。
- *  年份由 Board 头部统一切换，三个面板看的是同一个年份。 */
-
-const HOLIDAY = 'Christmas & New Year'
+ *  行数据由 Board 统一取（它要拿同一批数据算可选年份），这里只管画。 */
 
 const PHASES = [
     { key: 'before', label: 'Before', color: '#94a3b8' },
@@ -36,30 +34,15 @@ function summarise(rows: TrendRow[]): PhaseStat[] {
     })
 }
 
-export default function BoardPhasePanel({ yr }: { yr: number }) {
-    const [rows, setRows] = useState<TrendRow[]>([])
-    const [loading, setLoading] = useState(true)
-    const [error, setError] = useState<string | null>(null)
+interface Props {
+    holiday: string
+    yr: number
+    rows: TrendRow[]
+    loading: boolean
+    error: string | null
+}
 
-    useEffect(() => {
-        let cancelled = false
-        setLoading(true)
-        setError(null)
-        api.trend(HOLIDAY, undefined, yr)
-            .then((res) => {
-                if (!cancelled) setRows(res.data)
-            })
-            .catch((e: unknown) => {
-                if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load the trend')
-            })
-            .finally(() => {
-                if (!cancelled) setLoading(false)
-            })
-        return () => {
-            cancelled = true
-        }
-    }, [yr])
-
+export default function BoardPhasePanel({ holiday, yr, rows, loading, error }: Props) {
     const stats = useMemo(() => summarise(rows), [rows])
 
     const option = useMemo<EChartsOption>(() => {
@@ -133,18 +116,21 @@ export default function BoardPhasePanel({ yr }: { yr: number }) {
     return (
         <div className="board-phase">
             <span className="board-phase-sub">
-                {HOLIDAY} {yr} · {rows.length} days
+                {holiday} {yr} · {rows.length} days
             </span>
 
             {error && <p className="board-phase-error">{error}</p>}
             {loading && rows.length === 0 && <p className="board-phase-loading">loading…</p>}
+            {!loading && !error && rows.length === 0 && (
+                <p className="board-phase-loading">No daily sales for {holiday} {yr}.</p>
+            )}
 
             {rows.length > 0 && (
                 <>
                     <Chart
                         option={option}
                         height={210}
-                        label={`Daily sales for the ${yr} Christmas window, aligned on the holiday day. ${rows.length} days from day ${rows[0].day_offset} to day ${rows[rows.length - 1].day_offset}, bars coloured by before, during and after the holiday.`}
+                        label={`Daily sales for the ${yr} ${holiday} window, aligned on the holiday day. ${rows.length} days from day ${rows[0].day_offset} to day ${rows[rows.length - 1].day_offset}, bars coloured by before, during and after the holiday.`}
                     />
                     <ul className="board-phase-stats">
                         {stats.map((s) => (
@@ -152,14 +138,14 @@ export default function BoardPhasePanel({ yr }: { yr: number }) {
                                 <span className="board-phase-swatch" style={{ background: phaseColor(s.key) }} aria-hidden="true" />
                                 <span className="board-phase-stat-label">{s.label}</span>
                                 <span className="board-phase-stat-value">{money(s.avg)}<span className="board-phase-stat-unit">/day</span></span>
-                                <span className="board-phase-stat-sub">{s.days} days</span>
+                                <span className="board-phase-stat-sub">{s.days} {s.days === 1 ? 'day' : 'days'}</span>
                             </li>
                         ))}
                         {uplift != null && (
                             <li className="board-phase-stat board-phase-stat--uplift">
                                 <span className="board-phase-stat-label">During vs before</span>
                                 <span className="board-phase-stat-value">
-                                    {uplift > 0 ? '+' : ''}{(uplift * 100).toFixed(0)}%
+                                    {uplift === 0 ? '0%' : `${uplift > 0 ? '+' : '−'}${Math.abs(uplift * 100).toFixed(0)}%`}
                                 </span>
                             </li>
                         )}

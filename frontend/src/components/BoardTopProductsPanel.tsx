@@ -7,9 +7,7 @@ import { num } from '../format'
  *
  *  默认「涨」是补货名单，「跌」是不该再压货的名单——后者现有 Restock 页面完全看不到。 */
 
-const HOLIDAY = 'Christmas & New Year'
-
-/** c_sku_lift 里 flag='small' 就是窗口内销售额 ≤ $100 的 SKU（2025 圣诞 8,810 行里占 5,949 行）。
+/** c_sku_lift 里 flag='small' 就是窗口内销售额 ≤ $100 的 SKU（圣诞 8,810 行里占 5,949 行）。
  *  按绝对增量排序时它们只会把榜单填满，所以直接用同一门槛挡掉。 */
 const MIN_DURING = 100
 const LIMIT = 10
@@ -38,10 +36,11 @@ function signedMoney(v: number): string {
 }
 
 interface Props {
+    holiday: string
     yr: number
 }
 
-export default function BoardTopProductsPanel({ yr }: Props) {
+export default function BoardTopProductsPanel({ holiday, yr }: Props) {
     const [dir, setDir] = useState<'desc' | 'asc'>('desc')
     const [rows, setRows] = useState<TopProductRow[]>([])
     const [totals, setTotals] = useState<UpliftTotals | null>(null)
@@ -52,7 +51,7 @@ export default function BoardTopProductsPanel({ yr }: Props) {
         let cancelled = false
         setLoading(true)
         setError(null)
-        api.topProducts(HOLIDAY, yr, LIMIT, dir, MIN_DURING)
+        api.topProducts(holiday, yr, LIMIT, dir, MIN_DURING)
             .then((res) => {
                 if (cancelled) return
                 setRows(res.data)
@@ -67,7 +66,7 @@ export default function BoardTopProductsPanel({ yr }: Props) {
         return () => {
             cancelled = true
         }
-    }, [yr, dir])
+    }, [holiday, yr, dir])
 
     return (
         <div className="board-movers">
@@ -105,7 +104,7 @@ export default function BoardTopProductsPanel({ yr }: Props) {
                 <div className="board-mover-scroll">
                     <table
                         className="board-mover-table"
-                        aria-label={`Top ${rows.length} products moving ${dir === 'desc' ? 'up' : 'down'} during the ${yr} Christmas window`}
+                        aria-label={`Top ${rows.length} products moving ${dir === 'desc' ? 'up' : 'down'} during the ${yr} ${holiday} window`}
                     >
                         <thead>
                             <tr>
