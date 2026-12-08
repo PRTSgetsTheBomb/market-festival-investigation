@@ -75,6 +75,9 @@
 /* 1.00 基准线画在填充之上，才不会被条形盖住 */
 .board-cat-track::after { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: #d8dee4; }
 .board-cat-idx { width: 32px; text-align: right; color: #1f2328; font-variant-numeric: tabular-nums; }
+/* 条形刻度：两端是上限、中间是 1.00；右侧留出 .board-cat-idx 的宽度（32px + 6px gap）才对得上 */
+.board-cat-scale td { padding-top: 0; padding-bottom: 3px; border-bottom: 1px solid #eef1f3; }
+.board-cat-scale-row { display: flex; justify-content: space-between; margin-right: 38px; font-size: 9.5px; color: #a8b1ba; font-variant-numeric: tabular-nums; }
 
 /* 面板 3：Top products。表格 9 列，占满整行，沿用上一版 Top products 的列与格式。
    用 auto 布局（与 ProductTable 一致）：fixed 布局会把剩余宽度全塞给唯一没设宽度的

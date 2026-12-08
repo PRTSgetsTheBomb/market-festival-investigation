@@ -14,12 +14,21 @@ function tone(idx: number): 'hot' | 'warm' | 'cold' {
 }
 
 /** 条形以 1.00 为中心左右展开：右 = 高于平常，左 = 低于平常。
- *  相对 1.00 的偏差满格算 0.75 倍，否则 1.14 与 1.21 在 0–2 的轴上肉眼分不出来。 */
-const MAX_DEV = 0.75
+ *
+ *  刻度按当前数据自适应。写死上限会把 1.93、2.38、4.17 画成三条一样长的满格条
+ *  —— 指数的全部信息就在「比 1 高多少」上，饱和等于把数据抹平。
+ *  取 0.5 的整数倍做上限，既留出可读的最小刻度，也保证不同年份之间不会因为
+ *  一个异常值就把其余各组压成一条线。 */
+const STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]
 
-function bar(idx: number): { left: number; width: number } {
-    const dev = Math.max(-MAX_DEV, Math.min(MAX_DEV, idx - 1))
-    const width = (Math.abs(dev) / MAX_DEV) * 50
+function niceCeil(v: number): number {
+    for (const s of STEPS) if (v <= s) return s
+    return STEPS[STEPS.length - 1]
+}
+
+function bar(idx: number, maxDev: number): { left: number; width: number } {
+    const dev = Math.max(-maxDev, Math.min(maxDev, idx - 1))
+    const width = (Math.abs(dev) / maxDev) * 50
     return { left: dev >= 0 ? 50 : 50 - width, width }
 }
 
@@ -56,17 +65,26 @@ export default function BoardCategoryPanel({ holiday, yr }: Props) {
     }, [holiday, yr])
 
     const view = useMemo(() => {
-        const withTotal = rows.map((r) => ({ ...r, total: r.sales_day * r.days }))
+        // 条形和打印的数字必须同源：直接用原始 idx 会出现两行都写 1.40、条形却不一样长
+        const withTotal = rows.map((r) => ({
+            ...r,
+            idx: Math.round(r.idx * 100) / 100,
+            total: r.sales_day * r.days,
+        }))
         const total = withTotal.reduce((s, r) => s + r.total, 0)
         const maxDays = withTotal.reduce((m, r) => Math.max(m, r.days), 0)
         // 未指定排序时按金额：先说钱从哪来，再看谁涨得多
         const sorted = [...withTotal].sort((a, b) => (sort === 'sales' ? b.total - a.total : b.idx - a.idx))
         // 只有部分日期有销售的品类：指数是拿更少的天数平均出来的
         const partial = sorted.filter((r) => r.days < maxDays)
-        return { sorted, total, maxDays, partial }
+        // 条形刻度跟着数据走，两侧对称（0.5 起，避免 1.1 被拉伸得像 3 倍）
+        const maxDev = niceCeil(
+            withTotal.reduce((m, r) => Math.max(m, Math.abs(r.idx - 1)), 0),
+        )
+        return { sorted, total, maxDays, partial, maxDev }
     }, [rows, sort])
 
-    const { sorted, total, maxDays, partial } = view
+    const { sorted, total, maxDays, partial, maxDev } = view
 
     return (
         <div className="board-cat">
@@ -107,6 +125,19 @@ export default function BoardCategoryPanel({ holiday, yr }: Props) {
                             <th scope="col" className="board-cat-num">$/day</th>
                             <th scope="col" className="board-cat-num">Share</th>
                         </tr>
+                        {/* 刻度跟着数据变，必须标出来，否则换一年就看不出条形长度是否可比 */}
+                        <tr className="board-cat-scale" aria-hidden="true">
+                            <td />
+                            <td>
+                                <span className="board-cat-scale-row">
+                                    <span>−{maxDev.toFixed(1)}</span>
+                                    <span>1.00</span>
+                                    <span>+{maxDev.toFixed(1)}</span>
+                                </span>
+                            </td>
+                            <td className="board-cat-num" />
+                            <td className="board-cat-num" />
+                        </tr>
                     </thead>
                     <tbody>
                         {sorted.map((r) => {
@@ -116,7 +147,7 @@ export default function BoardCategoryPanel({ holiday, yr }: Props) {
                                 : share >= 0.1 ? share.toFixed(1)
                                 : share > 0 ? '<0.1'
                                 : '0'
-                            const { left, width } = bar(r.idx)
+                            const { left, width } = bar(r.idx, maxDev)
                             return (
                                 <tr
                                     key={r.biz_group}
