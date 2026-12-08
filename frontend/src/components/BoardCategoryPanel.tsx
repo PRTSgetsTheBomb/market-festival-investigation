@@ -32,6 +32,18 @@ function bar(idx: number, maxDev: number): { left: number; width: number } {
     return { left: dev >= 0 ? 50 : 50 - width, width }
 }
 
+/** 占窗口收入的百分比；表里的行和脚注用同一个格式，避免两处说法不一致 */
+function shareText(part: number, whole: number): string {
+    const pct = whole > 0 ? (part / whole) * 100 : 0
+    if (pct >= 10) return String(Math.round(pct))
+    if (pct >= 0.1) return pct.toFixed(1)
+    return pct > 0 ? '<0.1' : '0'
+}
+
+/** 窗口总额低于这个数的品类，指数基本是噪音：一天几包货，多卖一包指数就跳十几个点。
+ *  $205 的盘子涨 67% 仍然只有 $205，和 $278k 的 Fresh & Frozen 涨 21% 不是一回事。 */
+const SMALL_BASE = 1000
+
 type SortKey = 'sales' | 'index'
 
 interface Props {
@@ -77,14 +89,16 @@ export default function BoardCategoryPanel({ holiday, yr }: Props) {
         const sorted = [...withTotal].sort((a, b) => (sort === 'sales' ? b.total - a.total : b.idx - a.idx))
         // 只有部分日期有销售的品类：指数是拿更少的天数平均出来的
         const partial = sorted.filter((r) => r.days < maxDays)
+        // 盘子太小、指数不可信的品类
+        const small = sorted.filter((r) => r.total > 0 && r.total < SMALL_BASE)
         // 条形刻度跟着数据走，两侧对称（0.5 起，避免 1.1 被拉伸得像 3 倍）
         const maxDev = niceCeil(
             withTotal.reduce((m, r) => Math.max(m, Math.abs(r.idx - 1)), 0),
         )
-        return { sorted, total, maxDays, partial, maxDev }
+        return { sorted, total, maxDays, partial, small, maxDev }
     }, [rows, sort])
 
-    const { sorted, total, maxDays, partial, maxDev } = view
+    const { sorted, total, maxDays, partial, small, maxDev } = view
 
     return (
         <div className="board-cat">
@@ -141,12 +155,6 @@ export default function BoardCategoryPanel({ holiday, yr }: Props) {
                     </thead>
                     <tbody>
                         {sorted.map((r) => {
-                            const share = total > 0 ? (r.total / total) * 100 : 0
-                            const shareText =
-                                share >= 10 ? String(Math.round(share))
-                                : share >= 0.1 ? share.toFixed(1)
-                                : share > 0 ? '<0.1'
-                                : '0'
                             const { left, width } = bar(r.idx, maxDev)
                             return (
                                 <tr
@@ -174,7 +182,7 @@ export default function BoardCategoryPanel({ holiday, yr }: Props) {
                                         </span>
                                     </td>
                                     <td className="board-cat-num">{money(r.sales_day)}</td>
-                                    <td className="board-cat-num board-cat-share">{shareText}%</td>
+                                    <td className="board-cat-num board-cat-share">{shareText(r.total, total)}%</td>
                                 </tr>
                             )
                         })}
@@ -188,6 +196,19 @@ export default function BoardCategoryPanel({ holiday, yr }: Props) {
                     <span className="board-cat-mark" aria-hidden="true">†</span>{' '}
                     {partial.map((r) => `${r.biz_group} ${r.days}/${maxDays}`).join(', ')} — no sales on the other days,
                     so the index averages fewer days and is only indicative.
+                </p>
+            )}
+
+            {/* 指数是「相对自己」的比例，盘子太小就失去意义，必须和 Share 分开说清楚 */}
+            {small.length > 0 && (
+                <p className="board-cat-note">
+                    Index is relative to the category's own normal weekdays, Share is relative to the whole store.
+                    {' '}
+                    {small
+                        .map((r) => `${r.biz_group} (${money(r.total)}, ${shareText(r.total, total)}%)`)
+                        .join(', ')}{' '}
+                    are under {money(SMALL_BASE)} in the window, so their index rests on a handful of baskets —
+                    read the money column, not the index.
                 </p>
             )}
         </div>
