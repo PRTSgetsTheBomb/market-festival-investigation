@@ -1,30 +1,44 @@
 import { useEffect, useState } from 'react'
 import {
     api,
+    BIZ_GROUPS,
     HOLIDAYS,
     type ForecastMeta,
     type ForecastRow,
 } from '../api'
 import { money, num } from '../format'
+import ForecastVsActualChart from './ForecastVsActualChart'
 import RestockCards from './RestockCards'
 import '../styles/RestockPlan.css'
 
-const TARGET_YEARS = [2027, 2026, 2025] as const
+// 只给"未来"备货：当前是 2026 年，可选 2027 / 2028
+const TARGET_YEARS = [2027, 2028] as const
 const LIMITS = [50, 100, 200, 500] as const
+
+// Growth % 和 Min amount 输入框已从界面移除，接口仍要这两个参数，用固定口径
+const FIXED_GROWTH = 0
+const FIXED_MIN_AMOUNT = 100
 
 /** 短保品类（P50 备货）与耐储品类（P75）用不同颜色区分，与说明文字的口径一致。 */
 const isChilled = (bizGroup: string) =>
     bizGroup === 'Fresh & Frozen' || bizGroup === 'Bakery & Festive'
 
 /** 小占比不要显示成 0%，否则看起来像没有备货。 */
-const formatShare = (share: number) =>
-    share > 0 && share < 0.005 ? '<1%' : `${Math.round(share * 100)}%`
+
+// 卡片排序下拉的文案；与表格表头共用同一个 sort 状态
+const CARD_SORT_LABELS: Record<string, string> = {
+    cost: 'biggest spend',
+    order_qty: 'most units',
+    gross_profit: 'most profit',
+    margin: 'best margin',
+    name: 'name A–Z',
+}
 
 interface Params {
     holiday: string
     targetYr: number
-    growthPct: number
-    minAmount: number
+    /** 'all' 或一个 biz_group 名 */
+    category: string
     limit: number
 }
 
@@ -40,7 +54,7 @@ function toCsv(rows: ForecastRow[], meta: ForecastMeta): string {
     const header = [
         'product_code', 'name', 'biz_group', 'category',
         ...years.map((y) => `qty_${y}`),
-        'quantile', 'predicted_qty', 'order_qty', 
+        'quantile', 'predicted_qty', 'order_qty',
         'unit_price', 'cost', 'retail_price', 'revenue', 'gross_profit', 'margin_pct',
         'confidence', 'outlier', 'actual_qty',
     ]
@@ -54,7 +68,7 @@ function toCsv(rows: ForecastRow[], meta: ForecastMeta): string {
         lines.push([
             r.product_code, r.name ?? '', r.biz_group, r.category ?? '',
             ...years.map((y) => histMap.get(y) ?? 0),
-            r.quantile, r.predicted_qty, r.order_qty, 
+            r.quantile, r.predicted_qty, r.order_qty,
             r.unit_price ?? '', r.cost ?? '', r.retail_price ?? '', r.revenue ?? '',
             r.gross_profit ?? '', r.margin == null ? '' : Math.round(r.margin * 1000) / 10,
             r.confidence, r.outlier ? 'outlier' : '', r.actual_qty ?? '',
@@ -64,11 +78,10 @@ function toCsv(rows: ForecastRow[], meta: ForecastMeta): string {
 }
 
 const DEFAULT_PARAMS: Params = {
-    // 门店当下要备的就是这一轮：窗口 2026-11-26 → 2027-01-22
+    // 默认规划下一年：窗口自动按节日日历推
     holiday: 'Christmas & New Year',
-    targetYr: 2026,
-    growthPct: 0,
-    minAmount: 100,
+    targetYr: 2027,
+    category: 'all',
     limit: 100,
 }
 
@@ -94,14 +107,16 @@ function loadParams(): Params {
         const limit = (LIMITS as readonly number[]).includes(Number(p.limit))
             ? Number(p.limit)
             : DEFAULT_PARAMS.limit
-        const growth = Number(p.growthPct)
-        const minAmount = Number(p.minAmount)
+        const category =
+            p.category === 'all' ||
+            (typeof p.category === 'string' && (BIZ_GROUPS as readonly string[]).includes(p.category))
+                ? p.category
+                : DEFAULT_PARAMS.category
         return {
             holiday,
             targetYr,
             limit,
-            growthPct: Number.isFinite(growth) && growth >= -50 && growth <= 100 ? growth : DEFAULT_PARAMS.growthPct,
-            minAmount: Number.isFinite(minAmount) && minAmount >= 0 ? minAmount : DEFAULT_PARAMS.minAmount,
+            category: typeof category === 'string' ? category : DEFAULT_PARAMS.category,
         }
     } catch {
         return DEFAULT_PARAMS
@@ -110,18 +125,6 @@ function loadParams(): Params {
 
 // 只在真正的页面加载后恢复一次滚动；切 tab 再用同一个位置会显得很怪
 let scrollRestored = false
-
-/** 卡片的常用排序；表格点表头还能排别的列，卡片会跟着同一个键走 */
-const CARD_SORTS = [
-    { key: 'cost', label: 'biggest spend', kind: 'num' },
-    { key: 'order_qty', label: 'most units', kind: 'num' },
-    { key: 'gross_profit', label: 'most profit', kind: 'num' },
-    { key: 'margin', label: 'best margin', kind: 'num' },
-    { key: 'name', label: 'name A–Z', kind: 'text' },
-] as const
-
-const PACK_MIN = 2
-const PACK_MAX = 240
 
 export default function RestockPlan() {
     // draft 是界面上正在编辑的值；applied 是真正发起请求的值，点 Inspect 才同步
@@ -134,8 +137,10 @@ export default function RestockPlan() {
     const [packError, setPackError] = useState<string | null>(null)
     // 写入失败时用它强制重挂载输入框，把单元格恢复成数据库里的真实值
     const [packRevision, setPackRevision] = useState(0)
-    // 默认卡片墙：shop owner 看图看金额，需要改箱规或按列排序时切到表格
+    // 默认卡片墙（店长看图看金额），要看单价/毛利明细时切表格
     const [view, setView] = useState<'cards' | 'table'>('cards')
+    // 导出全量 CSV 时要补一次请求，期间按钮显示 Preparing…
+    const [exporting, setExporting] = useState(false)
 
     // 人工箱规存在数据库 c_pack_override 里：供应商报价有 2.5% 的 SKU 拿不到箱规，
     // 而报价历史、采购行描述、单价÷成本三者互相矛盾（一致率 16–44%），不能自动推断，只能人工确认一次后复用。
@@ -160,7 +165,7 @@ export default function RestockPlan() {
         try {
             sessionStorage.setItem(PARAMS_KEY, JSON.stringify(applied))
         } catch {
-        // 隐私模式下 sessionStorage 可能不可写，静默忽略
+            // 隐私模式下 sessionStorage 可能不可写，静默忽略
         }
     }, [applied])
 
@@ -201,8 +206,7 @@ export default function RestockPlan() {
     const dirty =
         draft.holiday !== applied.holiday ||
         draft.targetYr !== applied.targetYr ||
-        draft.growthPct !== applied.growthPct ||
-        draft.minAmount !== applied.minAmount ||
+        draft.category !== applied.category ||
         draft.limit !== applied.limit
 
     const inspect = () => {
@@ -217,11 +221,12 @@ export default function RestockPlan() {
             .forecast(
                 applied.holiday,
                 applied.targetYr,
-                applied.growthPct / 100,
-                applied.minAmount,
+                FIXED_GROWTH,
+                FIXED_MIN_AMOUNT,
                 applied.limit,
                 sort.key,
                 sort.dir,
+                applied.category === 'all' ? undefined : applied.category,
             )
             .then((res) => {
                 if (cancelled) return
@@ -243,48 +248,6 @@ export default function RestockPlan() {
         setNonce((n) => n + 1)
     }
 
-    // 提交一条人工箱规：清空则删除覆盖，回落到报价表/按件
-    const commitPack = (code: string, raw: string) => {
-        const text = raw.trim()
-        const current = overrides[code]
-        if (text === '') {
-            if (current === undefined) {
-                const quoted = state.rows.find((r) => r.product_code === code)?.pack_unit
-                if (quoted) {
-                    // 报价表给的箱规删不掉：要改成别的值，直接填新的数字
-                    setPackError(`Pack size for ${code} comes from the supplier quote. Type a different number to override it.`)
-                    setPackRevision((v) => v + 1)
-                }
-                return
-            }
-            setPackError(null)
-            setOverrides((prev) => {
-                const next = { ...prev }
-                delete next[code]
-                return next
-            })
-            api.packOverrides
-                .remove(code)
-                .then(() => setNonce((n) => n + 1))
-                .catch(reportPackError)
-            return
-        }
-        const unit = Number(text)
-        if (!Number.isInteger(unit) || unit < PACK_MIN || unit > PACK_MAX) {
-            setPackError(`Pack size for ${code} must be a whole number between ${PACK_MIN} and ${PACK_MAX}.`)
-            setPackRevision((v) => v + 1)
-            return
-        }
-        if (current === unit) return
-        setPackError(null)
-        setOverrides((prev) => ({ ...prev, [code]: unit }))
-        // 写入成功后重新取一次预测：箱规会改变箱数、装箱成本和毛利
-        api.packOverrides
-            .set(code, unit)
-            .then(() => setNonce((n) => n + 1))
-            .catch(reportPackError)
-    }
-
     const resetPacks = () => {
         const codes = Object.keys(overrides)
         if (codes.length === 0) return
@@ -304,10 +267,56 @@ export default function RestockPlan() {
     const backtest = meta?.backtest
     const groups = meta?.groups ?? []
     const years = meta?.history_years ?? []
-    const insights = meta?.insights ?? []
     const growth = meta?.params?.growth ?? 0
-    // 增长是"假设值"：正增长用绿色（备货加码）、负增长用红色（收紧）、持平用中性灰
-    const growthTone = growth > 0 ? 'restock-card--up' : growth < 0 ? 'restock-card--down' : 'restock-card--flat'
+    // 有没有可对账的实际销量（目标年窗口已完整结束）
+    const hasActuals = state.rows.some((r) => r.actual_qty != null && r.actual_qty > 0)
+
+    // ── 回测数据 ──
+    // 备货目标是 2027/2028，窗口还没结束，目标年永远没有 actual_qty，
+    // 于是 meta.backtest 恒为 null、Forecast vs Actual 永远不显示。
+    // 改成用「最近一个完整周期」跑同一套模型：history_years 里的最大年一定窗口完整，
+    // 以它为 target 再请求一次，就能拿到该周期的 actual_qty 做对照。
+    const historyYears = meta?.history_years ?? []
+    const btYear = historyYears.length > 0 ? Math.max(...historyYears) : null
+    const btKey =
+        meta && btYear != null ? `${applied.holiday}|${applied.category}|${btYear}` : null
+    const [bt, setBt] = useState<{ key: string; yr: number; rows: ForecastRow[] } | null>(null)
+
+    useEffect(() => {
+        if (btKey == null || btYear == null || hasActuals) return
+        if (bt?.key === btKey) return
+        let cancelled = false
+        // limit 500 足够：图表只取实际销量最高的 12 个
+        api
+            .forecast(
+                applied.holiday,
+                btYear,
+                FIXED_GROWTH,
+                FIXED_MIN_AMOUNT,
+                500,
+                'order_qty',
+                'desc',
+                applied.category === 'all' ? undefined : applied.category,
+            )
+            .then((res) => {
+                if (!cancelled) setBt({ key: btKey, yr: btYear, rows: res.data })
+            })
+            .catch(() => {
+                // 回测只是附加信息，失败就不显示这一块
+                if (!cancelled) setBt(null)
+            })
+        return () => {
+            cancelled = true
+        }
+        // bt 有意不进依赖：只按 key 判断是否已取过，避免自触发循环
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [btKey, btYear, hasActuals, applied.holiday, applied.category])
+
+    const btReady = bt != null && bt.key === btKey
+    const chartRows = hasActuals ? state.rows : btReady ? bt.rows : []
+    const chartYear = hasActuals ? applied.targetYr : btReady ? bt.yr : null
+    const showChart =
+        chartYear != null && chartRows.some((r) => r.actual_qty != null && r.actual_qty > 0)
 
     // 点击表头排序：同一列再点切换升降序；数值列默认降序，文本列默认升序
     const toggleSort = (key: string, kind: 'text' | 'num') => {
@@ -326,9 +335,7 @@ export default function RestockPlan() {
                 key={key}
                 className={active ? `${className} sort-th--active` : className}
                 onClick={() => toggleSort(key, kind)}
-                title={key === 'unit_price'
-                    ? 'Sort by unit cost (purchase price per unit, not retail)'
-                    : `Sort by ${label}`}
+                title={`Sort by ${label}`}
             >
                 {label}
                 <span className="sort-ind">{active ? (sort.dir === 'desc' ? '▼' : '▲') : '↕'}</span>
@@ -336,130 +343,154 @@ export default function RestockPlan() {
         )
     }
 
-    // 卡片的排序下拉：与表格共用同一个 sort 状态，所以切视图不会跳顺序
-    const cardSortLabel =
-        CARD_SORTS.find((s) => s.key === sort.key)?.label ?? sort.key
-
-    const setCardSort = (key: string) => {
-        const kind = CARD_SORTS.find((s) => s.key === key)?.kind
-        setSort({ key, dir: kind === 'text' ? 'asc' : 'desc' })
-    }
-
-    const flipDir = () => setSort((prev) => ({ ...prev, dir: prev.dir === 'desc' ? 'asc' : 'desc' }))
-
-    const download = () => {        if (!meta || state.rows.length === 0) return
-        const blob = new Blob([toCsv(state.rows, meta)], { type: 'text/csv;charset=utf-8' })
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = `restock-${meta.holiday.replace(/\s+/g, '-')}-${meta.target_yr}.csv`
-        a.click()
-        URL.revokeObjectURL(url)
+    const download = async () => {
+        if (!meta || state.rows.length === 0 || exporting) return
+        setExporting(true)
+        try {
+            // 界面只显示 limit 行，但 CSV 必须是完整采购单：
+            // 行数不够时按同一套参数再取一次全量（all=true，不截断）
+            const complete = totals != null && state.rows.length >= totals.skus
+            const rows = complete
+                ? state.rows
+                : (
+                      await api.forecast(
+                          applied.holiday,
+                          applied.targetYr,
+                          FIXED_GROWTH,
+                          FIXED_MIN_AMOUNT,
+                          applied.limit,
+                          sort.key,
+                          sort.dir,
+                          applied.category === 'all' ? undefined : applied.category,
+                          undefined,
+                          true,
+                      )
+                  ).data
+            // BOM 不能少：Excel 默认按本地代码页打开 CSV，没有 BOM 时
+            // 韩文商品名会变成一串乱码（浏览器里看是好的，导到 Excel 才坏）
+            const blob = new Blob(['\uFEFF', toCsv(rows, meta)], { type: 'text/csv;charset=utf-8' })
+            const url = URL.createObjectURL(blob)
+            const a = document.createElement('a')
+            a.href = url
+            a.download = `restock-${meta.holiday.replace(/\s+/g, '-')}-${meta.target_yr}.csv`
+            // 必须挂到文档里再点：detached 的 <a> 在部分 Chromium 版本里不会触发下载
+            document.body.appendChild(a)
+            a.click()
+            a.remove()
+            // 立刻 revoke 会在浏览器读完 blob 之前把 URL 作废，十几万行的 CSV 会直接失败
+            setTimeout(() => URL.revokeObjectURL(url), 10_000)
+        } catch (e: unknown) {
+            setState((prev) => ({
+                ...prev,
+                error: e instanceof Error ? `Could not build the CSV: ${e.message}` : 'Could not build the CSV',
+            }))
+        } finally {
+            setExporting(false)
+        }
     }
 
     return (
-        <section className="restock" aria-busy={state.loading}>
-            <div className="restock-params">
-                <label className="restock-field">
-                    <span className="tip" data-tip="Choose the holiday you are ordering stock for." tabIndex={0}>
-                        Holiday
-                    </span>
-                    <select aria-label="Holiday" value={params.holiday} onChange={(e) => setParams({ ...params, holiday: e.target.value })}>
-                        {HOLIDAYS.map((h) => (
-                            <option key={h} value={h}>{h}</option>
-                        ))}
-                    </select>
-                </label>
-                <label className="restock-field">
-                    <span className="tip" data-tip="The year you are ordering for. The forecast uses the complete years before it." tabIndex={0}>
-                        Target year
-                    </span>
-                    <select aria-label="Target year" value={params.targetYr} onChange={(e) => setParams({ ...params, targetYr: Number(e.target.value) })}>
-                        {TARGET_YEARS.map((y) => (
-                            <option key={y} value={y}>{y}</option>
-                        ))}
-                    </select>
-                </label>
-                <label className="restock-field">
-                    <span className="tip" data-tip="Extra demand you expect on top of history. 0% plans flat; a positive value stocks up more." tabIndex={0}>
-                        Growth %
-                    </span>
-                    <input
-                        aria-label="Growth %"
-                        type="number"
-                        step={5}
-                        min={-50}
-                        max={100}
-                        value={params.growthPct}
-                        onChange={(e) => setParams({ ...params, growthPct: Number(e.target.value) })}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') inspect()
-                        }}
-                    />
-                </label>
-                <label className="restock-field">
-                    <span className="tip" data-tip="Hide SKUs whose order value is below this amount so the list stays actionable." tabIndex={0}>
-                        Min amount $
-                    </span>
-                    <input
-                        aria-label="Min amount"
-                        type="number"
-                        step={50}
-                        min={0}
-                        value={params.minAmount}
-                        onChange={(e) => setParams({ ...params, minAmount: Number(e.target.value) })}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') inspect()
-                        }}
-                    />
-                </label>
-                <label className="restock-field">
-                    <span className="tip" data-tip="How many products to show, in cards or in table rows. Totals and the CSV still cover every SKU." tabIndex={0}>
-                        Products
-                    </span>
-                    <select aria-label="Products to show" value={params.limit} onChange={(e) => setParams({ ...params, limit: Number(e.target.value) })}>
-                        {LIMITS.map((l) => (
-                            <option key={l} value={l}>{l}</option>
-                        ))}
-                    </select>
-                </label>
-                <div className="restock-apply">
-                    <button
-                        type="button"
-                        className={dirty ? 'restock-inspect restock-inspect--pending' : 'restock-inspect'}
-                        onClick={inspect}
-                        disabled={state.loading}
-                        title="Apply these settings and re-run the forecast"
-                    >
-                        {state.loading ? 'Inspecting…' : 'Inspect'}
-                    </button>
-                    {dirty && !state.loading && <span className="restock-dirty">settings changed</span>}
-                </div>
-            </div>
-
-            {windowInfo && (
-                <p className="restock-window">
-                    Window <b>{windowInfo.d_window_start}</b> → <b>{windowInfo.d_window_end}</b>
-                    {' '}({windowInfo.lead_days} days lead + holiday + {windowInfo.trail_days} days trail)
-                    {' · '}history <b>{years.join(', ')}</b>
+        <section className="restock restock-dash" aria-busy={state.loading}>
+            {/* ══ 头部卡：标题 + 筛选（对应参考图的 Dashboard 标题区）══ */}
+            <div className="dash-card dash-head">
+                <h2 className="dash-title">Demand Forecast &amp; Replenishment Dashboard</h2>
+                <p className="dash-sub">
+                    {applied.holiday} · target {applied.targetYr}
+                    {/* 选了单个品类时数字只覆盖那一个品类，副标题不写出来就会被当成全店 */}
+                    {applied.category !== 'all' && <> · category <b>{applied.category}</b></>}
+                    {windowInfo && (
+                        <>
+                            {' '}· window <b>{windowInfo.d_window_start}</b> → <b>{windowInfo.d_window_end}</b>
+                            {' '}({windowInfo.lead_days}d lead + holiday + {windowInfo.trail_days}d trail)
+                            {/* 没有官方日期规则的节日（AFL 决赛日）：窗口按往年规律推，说明白免得被当作正式赛程 */}
+                            {windowInfo.estimated && (
+                                <>
+                                    {' · '}
+                                    <span
+                                        className="tip dash-est"
+                                        tabIndex={0}
+                                        data-tip={`${applied.holiday} has no published rule for ${applied.targetYr}. The window sits on the last Friday of September — the same position as every season in the data — and the forecast only uses relative days around it, so a one-week shift changes little. Check the league's fixture once it is out.`}
+                                    >
+                                        date estimated
+                                    </span>
+                                </>
+                            )}
+                        </>
+                    )}
+                    {years.length > 0 && <> · history {years.join(', ')}</>}
                 </p>
-            )}
 
-                    {Object.keys(overrides).length > 0 && (
-                        <p className="restock-packs">
-                            {Object.keys(overrides).length} pack size
-                            {Object.keys(overrides).length === 1 ? '' : 's'} saved to the database, applied to every holiday.{' '}
-                            <button type="button" className="restock-link" onClick={resetPacks}>
-                                Reset to the supplier quotes
-                            </button>
-                        </p>
-                    )}
+                <div className="restock-params">
+                    <label className="restock-field">
+                        <span className="tip" data-tip="Choose the holiday you are ordering stock for." tabIndex={0}>
+                            Holiday
+                        </span>
+                        <select aria-label="Holiday" value={params.holiday} onChange={(e) => setParams({ ...params, holiday: e.target.value })}>
+                            {HOLIDAYS.map((h) => (
+                                <option key={h} value={h}>{h}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className="restock-field">
+                        <span className="tip" data-tip="The year you are ordering for. The forecast uses the complete years before it." tabIndex={0}>
+                            Target year
+                        </span>
+                        <select aria-label="Target year" value={params.targetYr} onChange={(e) => setParams({ ...params, targetYr: Number(e.target.value) })}>
+                            {TARGET_YEARS.map((y) => (
+                                <option key={y} value={y}>{y}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className="restock-field">
+                        <span className="tip" data-tip="Plan one category on its own, or keep every category together." tabIndex={0}>
+                            Target Category
+                        </span>
+                        <select aria-label="Target category" value={params.category} onChange={(e) => setParams({ ...params, category: e.target.value })}>
+                            <option value="all">All categories</option>
+                            {BIZ_GROUPS.map((g) => (
+                                <option key={g} value={g}>{g}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className="restock-field">
+                        <span className="tip" data-tip="How many products to show in the summary table. Totals cover every SKU, and the CSV export contains every SKU even when the table shows fewer." tabIndex={0}>
+                            Products
+                        </span>
+                        <select aria-label="Products to show" value={params.limit} onChange={(e) => setParams({ ...params, limit: Number(e.target.value) })}>
+                            {LIMITS.map((l) => (
+                                <option key={l} value={l}>{l}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <div className="restock-apply">
+                        <button
+                            type="button"
+                            className={dirty ? 'restock-inspect restock-inspect--pending' : 'restock-inspect'}
+                            onClick={inspect}
+                            disabled={state.loading}
+                            title="Apply these settings and re-run the forecast"
+                        >
+                            {state.loading ? 'Inspecting…' : 'Inspect'}
+                        </button>
+                        {dirty && !state.loading && <span className="restock-dirty">settings changed</span>}
+                    </div>
+                </div>
 
-                    {packError && (
-                        <p className="restock-packs restock-packs--error" role="alert">
-                            {packError}
-                        </p>
-                    )}
+                {Object.keys(overrides).length > 0 && (
+                    <p className="restock-packs">
+                        {Object.keys(overrides).length} pack size
+                        {Object.keys(overrides).length === 1 ? '' : 's'} saved to the database, applied to every holiday.{' '}
+                        <button type="button" className="restock-link" onClick={resetPacks}>
+                            Reset to the supplier quotes
+                        </button>
+                    </p>
+                )}
+                {packError && (
+                    <p className="restock-packs restock-packs--error" role="alert">
+                        {packError}
+                    </p>
+                )}
+            </div>
 
             {state.error && <div className="error-message">{state.error}</div>}
             {/* 已经有上一次结果时不要整块卸载：页面高度一旦塌下来，浏览器会把滚动位置夹回顶部 */}
@@ -469,93 +500,176 @@ export default function RestockPlan() {
                     Refreshing the forecast…
                 </p>
             )}
-
             {meta && !meta.supported && (
                 <p className="restock-warn">{meta.reason ?? 'This holiday cannot be forecast automatically.'}</p>
             )}
 
+            {/* ══ KPI 行：图标 + 数值 + 标签（对应参考图的四个统计卡）══ */}
             {totals && (
-                <>
-
-                    <div className="restock-detail-head">
-                        <h3 className="restock-section-title">
-                            SKU restock detail
-                            <span className="restock-range"> · showing {state.rows.length} of {totals.skus}</span>
-                        </h3>
-                        <div className="restock-toolbar">
-                            {view === 'cards' && (
-                                <span className="restock-sortfield">
-                                    <label className="restock-sortlabel" htmlFor="card-sort">Sort</label>
-                                    <select
-                                        id="card-sort"
-                                        aria-label="Sort the cards"
-                                        value={sort.key}
-                                        onChange={(e) => setCardSort(e.target.value)}
-                                    >
-                                        {CARD_SORTS.map((s) => (
-                                            <option key={s.key} value={s.key}>{s.label}</option>
-                                        ))}
-                                        {!CARD_SORTS.some((s) => s.key === sort.key) && (
-                                            <option value={sort.key}>{sort.key}</option>
-                                        )}
-                                    </select>
-                                    <button
-                                        type="button"
-                                        className="restock-dirbtn"
-                                        onClick={flipDir}
-                                        aria-label={sort.dir === 'desc' ? 'Highest first, switch to lowest first' : 'Lowest first, switch to highest first'}
-                                        title={sort.dir === 'desc' ? 'Highest first' : 'Lowest first'}
-                                    >
-                                        {sort.dir === 'desc' ? '↓' : '↑'}
-                                    </button>
-                                </span>
-                            )}
-                            <span className="restock-viewtoggle" role="group" aria-label="Detail view">
-                                <button
-                                    type="button"
-                                    className={view === 'cards' ? 'restock-viewbtn is-active' : 'restock-viewbtn'}
-                                    aria-pressed={view === 'cards'}
-                                    onClick={() => setView('cards')}
-                                >
-                                    Cards
-                                </button>
-                                <button
-                                    type="button"
-                                    className={view === 'table' ? 'restock-viewbtn is-active' : 'restock-viewbtn'}
-                                    aria-pressed={view === 'table'}
-                                    onClick={() => setView('table')}
-                                >
-                                    Table
-                                </button>
+                <div className="dash-kpis" aria-label="Replenishment headline figures">
+                    <div className="dash-kpi">
+                        <span className="dash-kpi-icon dash-kpi-icon--blue" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M21 8l-9-5-9 5 9 5 9-5z" />
+                                <path d="M3 8v8l9 5 9-5V8" />
+                            </svg>
+                        </span>
+                        <span className="dash-kpi-text">
+                            <span className="dash-kpi-value">{num(totals.order_qty)}</span>
+                            <span className="dash-kpi-label">Forecast demand</span>
+                            <span className="dash-kpi-sub">
+                                {num(totals.skus)} {totals.skus === 1 ? 'SKU' : 'SKUs'} ·{' '}
+                                {num(totals.groups)} {totals.groups === 1 ? 'category' : 'categories'}
                             </span>
-                        </div>
+                        </span>
                     </div>
-                    {view === 'cards' ? (
+                    <div className="dash-kpi">
+                        <span className="dash-kpi-icon dash-kpi-icon--green" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M3 17l6-6 4 4 8-8" />
+                                <path d="M15 7h6v6" />
+                            </svg>
+                        </span>
+                        <span className="dash-kpi-text">
+                            <span className="dash-kpi-value">{money(totals.revenue)}</span>
+                            <span className="dash-kpi-label">Forecast window sales</span>
+                            <span className="dash-kpi-sub">at retail prices</span>
+                        </span>
+                    </div>
+                    <div className="dash-kpi">
+                        <span className="dash-kpi-icon dash-kpi-icon--amber" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M12 2v20" />
+                                <path d="M17 6H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" />
+                            </svg>
+                        </span>
+                        <span className="dash-kpi-text">
+                            <span className="dash-kpi-value">{money(totals.cost)}</span>
+                            <span className="dash-kpi-label">Suggested order cost</span>
+                            <span className="dash-kpi-sub">
+                                {totals.gross_profit == null
+                                    ? 'cost partly unverified'
+                                    : `${money(totals.gross_profit)} gross profit · ${(meta.params?.growth ?? 0) > 0 ? '+' : ''}${Math.round((meta.params?.growth ?? 0) * 1000) / 10}% growth`}
+                            </span>
+                        </span>
+                    </div>
+                    <div className="dash-kpi">
+                        <span className="dash-kpi-icon dash-kpi-icon--violet" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                <rect x="3" y="3" width="7" height="7" rx="1" />
+                                <rect x="14" y="3" width="7" height="7" rx="1" />
+                                <rect x="3" y="14" width="7" height="7" rx="1" />
+                                <rect x="14" y="14" width="7" height="7" rx="1" />
+                            </svg>
+                        </span>
+                        <span className="dash-kpi-text">
+                            <span className="dash-kpi-value">{totals.groups}</span>
+                            <span className="dash-kpi-label">Category covered</span>
+                            <span className="dash-kpi-sub">
+                                window {windowInfo?.d_window_start ?? '—'} → {windowInfo?.d_window_end ?? '—'}
+                            </span>
+                        </span>
+                    </div>
+                </div>
+            )}
+
+            {/* ══ 图表卡：Forecast vs. Actual。
+                目标年窗口还没结束时用最近一个完整周期做回测，否则这块永远不显示 ══ */}
+            {showChart && (
+                <div className="dash-card dash-chart">
+                    <div className="dash-card-head">
+                        <h3 className="dash-card-title">Forecast vs. Actual</h3>
+                        <span className="dash-card-note">
+                            {hasActuals
+                                ? `target ${chartYear} · top SKUs by actual demand`
+                                : `backtest · ${chartYear} window · the plan rerun on the history before it`}
+                        </span>
+                    </div>
+                    <ForecastVsActualChart rows={chartRows} />
+                </div>
+            )}
+
+            {/* ══ Replenishment Summary：默认卡片墙，可切表格。
+                右侧"Order value by category"面板按店主要求暂时隐藏 ══ */}
+            {totals && (
+                <div className="dash-card">
+                    <div className="dash-card-head">
+                        <h3 className="dash-card-title">Replenishment Summary</h3>
+                        <span className="dash-card-note">
+                            showing {state.rows.length} of {totals.skus}
+                        </span>
+                        {view === 'cards' && (
+                            <label className="dash-sort">
+                                <span>Sort</span>
+                                <select
+                                    aria-label="Sort the cards"
+                                    value={sort.key}
+                                    onChange={(e) => {
+                                        const key = e.target.value
+                                        const text = key === 'code' || key === 'name' || key === 'biz_group'
+                                        setSort({ key, dir: text ? 'asc' : 'desc' })
+                                    }}
+                                >
+                                    <option value="cost">biggest spend</option>
+                                    <option value="order_qty">most units</option>
+                                    <option value="gross_profit">most profit</option>
+                                    <option value="margin">best margin</option>
+                                    <option value="name">name A–Z</option>
+                                </select>
+                            </label>
+                        )}
+                        <span className="restock-viewtoggle" role="group" aria-label="Detail view">
+                            <button
+                                type="button"
+                                className={view === 'cards' ? 'restock-viewbtn is-active' : 'restock-viewbtn'}
+                                aria-pressed={view === 'cards'}
+                                onClick={() => setView('cards')}
+                            >
+                                Cards
+                            </button>
+                            <button
+                                type="button"
+                                className={view === 'table' ? 'restock-viewbtn is-active' : 'restock-viewbtn'}
+                                aria-pressed={view === 'table'}
+                                onClick={() => setView('table')}
+                            >
+                                Table
+                            </button>
+                        </span>
+                        <button className="restock-button dash-csv" onClick={() => void download()} disabled={state.rows.length === 0 || exporting}>
+                            {exporting ? 'Preparing…' : 'Export CSV'}
+                        </button>
+                    </div>
+
+                    {state.rows.length === 0 ? (
+                        <p className="restock-empty">
+                            No SKU to restock
+                            {applied.category !== 'all' ? ` in ${applied.category}` : ''} — every line in this window was
+                            filtered out. The counts under the table show why (not holiday-sensitive, not sold last year,
+                            below threshold). Try another category or target year.
+                        </p>
+                    ) : view === 'cards' ? (
                         <RestockCards
                             rows={state.rows}
                             historyYears={years.length}
                             groups={groups}
-                            sortLabel={cardSortLabel}
+                            sortLabel={CARD_SORT_LABELS[sort.key] ?? sort.key}
                             onSwitchToTable={() => setView('table')}
                         />
-                    ) : state.rows.length === 0 ? (
-                        <p className="restock-empty">No SKU matches these filters — try lowering the minimum amount.</p>
                     ) : (
                         <div className="restock-table-wrap">
                             <table className="restock-table restock-table--sku">
+                                {/* colgroup 必须和 CSS 的固定列宽、冻结列偏移一致，
+                                    否则 sticky 前 3 列会错位、后面的列被挤出视口 */}
                                 <colgroup>
                                     <col className="col-rank" />
                                     <col className="col-code" />
                                     <col className="col-name" />
                                     <col className="col-category" />
-                                    {years.map((y) => <col key={y} className="col-hist" />)}
-                                    <col className="col-quantile" />
                                     <col className="col-order" />
                                     <col className="col-unit" />
                                     <col className="col-cost" />
-                                    <col className="col-retail" />
                                     <col className="col-profit" />
-                                    <col className="col-margin" />
                                     <col className="col-flags" />
                                     {backtest && <col className="col-actual" />}
                                 </colgroup>
@@ -565,37 +679,31 @@ export default function RestockPlan() {
                                         {renderSortTh('code', 'code', 'text')}
                                         {renderSortTh('name', 'product', 'text')}
                                         {renderSortTh('biz_group', 'category', 'text')}
-                                        {years.map((y) => renderSortTh(`hist_${y}`, String(y), 'num'))}
-                                        {renderSortTh('quantile', 'quantile', 'num')}
-                                        {renderSortTh('order_qty', 'recommended', 'num')}
+                                        {renderSortTh('order_qty', 'suggested', 'num')}
                                         {renderSortTh('unit_price', 'unit cost', 'num')}
                                         {renderSortTh('cost', 'cost', 'num')}
-                                        {renderSortTh('retail_price', 'retail', 'num')}
                                         {renderSortTh('gross_profit', 'profit', 'num')}
-                                        {renderSortTh('margin', 'margin', 'num')}
                                         <th>flags</th>
                                         {backtest && renderSortTh('actual_qty', 'actual', 'num')}
                                     </tr>
                                 </thead>
-                            <tbody>
-                                {state.rows.map((r, i) => {
-                                    const histMap = new Map(r.hist.map((h) => [h.yr, h.qty]))
-                                    return (
-                                        <tr key={r.product_code}>
+                                <tbody>
+                                    {state.rows.map((r, i) => (
+                                        <tr key={`${r.product_code}-${packRevision}`}>
                                             <td>{i + 1}</td>
                                             <td>{r.product_code}</td>
                                             <td><span className="sku-name">{r.name ?? '—'}</span></td>
-                                            <td>{r.biz_group}</td>
-                                            {years.map((y) => (
-                                                <td key={y} className="num">{num(histMap.get(y) ?? 0)}</td>
-                                            ))}
-                                            <td className="num">P{r.quantile * 100}</td>
+                                            <td>
+                                                <span
+                                                    className={`cat-dot ${isChilled(r.biz_group) ? 'cat-dot--chill' : 'cat-dot--ambient'}`}
+                                                    aria-hidden="true"
+                                                />
+                                                {r.biz_group}
+                                            </td>
                                             <td className="num"><b>{num(r.order_qty)}</b></td>
                                             <td className="num">{r.unit_price == null ? '—' : `$${r.unit_price.toFixed(2)}`}</td>
                                             <td className="num">{money(r.cost)}</td>
-                                            <td className="num">{r.retail_price == null ? '—' : `$${r.retail_price.toFixed(2)}`}</td>
                                             <td className="num">{money(r.gross_profit)}</td>
-                                            <td className="num">{r.margin == null ? '—' : `${Math.round(r.margin * 100)}%`}</td>
                                             <td>
                                                 {r.confidence === 'low' && <span className="restock-badge restock-badge-low">low sample</span>}
                                                 {r.method === 'last_year' && <span className="restock-badge">last year basis</span>}
@@ -615,180 +723,22 @@ export default function RestockPlan() {
                                                 <td className="num">{num(r.actual_qty)}</td>
                                             )}
                                         </tr>
-                                    )
-                                })}
-                            </tbody>
+                                    ))}
+                                </tbody>
                             </table>
                         </div>
                     )}
 
-                    <div className="restock-actions">
-                        <button className="restock-button" onClick={download} disabled={state.rows.length === 0}>
-                            Export CSV
-                        </button>
-                        <span className="restock-range">
-                            excluded: {num(meta.excluded?.not_significant)} not holiday-sensitive ·{' '}
-                            {num(meta.excluded?.not_sold_last_year)} not sold last year ·{' '}
-                            {num(meta.excluded?.below_min_amount)} below threshold
-                        </span>
-                    </div>
-
-                    <div className="restock-cards">
-                        <div className="restock-card restock-card--units">
-                            <div className="restock-card-label">Recommended units</div>
-                            <div className="restock-card-value">{num(totals.order_qty)}</div>
-                            <div className="restock-card-sub">{totals.skus} SKUs · {totals.groups} categories</div>
-                        </div>
-                        <div className="restock-card restock-card--cartons">
-                            <div className="restock-card-label">Recommended cartons</div>
-                            <div className="restock-card-value">{num(totals.packs, 0)}</div>
-                            <div className="restock-card-sub">
-                                {totals.without_pack} SKUs ordered per unit ({money(totals.no_pack_cost)})
-                                {totals.manual_pack > 0 &&
-                                    ` · ${totals.manual_pack} pack size${totals.manual_pack === 1 ? '' : 's'} typed in`}
-                            </div>
-                        </div>
-                        <div className="restock-card restock-card--cost">
-                            <div className="restock-card-label">Estimated cost</div>
-                            <div className="restock-card-value">{money(totals.cost)}</div>
-                            <div className="restock-card-sub">
-                                {totals.cost_known_skus} SKUs with a quote
-                                {totals.cost_unverified_skus > 0 && ` · ${totals.cost_unverified_skus} priced above retail, excluded`}
-                            </div>
-                        </div>
-                        <div className="restock-card restock-card--profit">
-                            <div className="restock-card-label">
-                                <span
-                                    className="tip"
-                                    data-tip="order qty × retail shelf price − purchase cost. Both sides are GST-inclusive, so the margin % is exact but the dollar figure still contains the GST on the margin."
-                                    tabIndex={0}
-                                >
-                                    Expected gross profit
-                                </span>
-                            </div>
-                            <div className="restock-card-value">{money(totals.gross_profit)}</div>
-                            <div className="restock-card-sub">
-                                {totals.margin_pct == null ? 'no revenue basis' : `${totals.margin_pct}% margin`}
-                                {' · '}{totals.profit_known_skus} SKUs priced
-                            </div>
-                        </div>
-                        <div className={`restock-card restock-card--growth ${growthTone}`}>
-                            <div className="restock-card-label">Growth assumption</div>
-                            <div className="restock-card-value">
-                                {(meta.params?.growth ?? 0) > 0 ? '+' : ''}
-                                {Math.round((meta.params?.growth ?? 0) * 1000) / 10}%
-                            </div>
-                            <div className="restock-card-sub">gross demand, stock not deducted</div>
-                        </div>
-                    </div>
-
-
-                    {backtest && (
-                        <div className="restock-backtest">
-                            <div className="restock-backtest-title">
-                                Backtest: forecast {meta.target_yr} from {years.join(' / ')}, compared with the actual window
-                            </div>
-                            <div className="restock-backtest-grid">
-                                <div className="restock-backtest-item">
-                                    <div className="restock-card-label">Shortage rate</div>
-                                    <div className="restock-backtest-value">{backtest.shortage_rate}%</div>
-                                    <div className="restock-card-sub">{backtest.shortage_skus} / {backtest.compared_skus} SKUs sold more than recommended</div>
-                                </div>
-                                <div className="restock-backtest-item">
-                                    <div className="restock-card-label">Overstock rate</div>
-                                    <div className="restock-backtest-value">{backtest.overstock_rate}%</div>
-                                    <div className="restock-card-sub">{backtest.overstock_skus} SKUs recommended &gt; actual ×1.3</div>
-                                </div>
-                                <div className="restock-backtest-item">
-                                    <div className="restock-card-label">Recommended ÷ actual</div>
-                                    <div className="restock-backtest-value">{backtest.qty_ratio}</div>
-                                    <div className="restock-card-sub">{num(backtest.order_total_qty)} vs {num(backtest.actual_total_qty)} units</div>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {insights.length > 0 && (
-                        <section className="restock-insights">
-                            <div className="restock-insights-head">
-                                <span className="restock-insights-title">Why this order</span>
-                                <span className="restock-insights-badge">auto-generated from this result</span>
-                            </div>
-                            {insights.map((it) => (
-                                <article key={it.title} className={`restock-insight restock-insight--${it.tone}`}>
-                                    <h4 className="restock-insight-title">{it.title}</h4>
-                                    <p className="restock-insight-body">{it.body}</p>
-                                </article>
-                            ))}
-                        </section>
-                    )}
-
-                    <h3 className="restock-section-title">Summary by category</h3>
-                    <table className="restock-table restock-table--summary">
-                        <thead>
-                            <tr>
-                                <th>Category</th>
-                                <th className="num">SKUs</th>
-                                <th className="num">Units</th>
-                                <th className="num">Cost</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {groups.map((g) => {
-                                const unitShare = totals.order_qty > 0 ? g.order_qty / totals.order_qty : 0
-                                const costShare = totals.cost > 0 ? g.cost / totals.cost : 0
-                                return (
-                                    <tr key={g.biz_group}>
-                                        <td>
-                                            <span
-                                                className={`cat-dot ${isChilled(g.biz_group) ? 'cat-dot--chill' : 'cat-dot--ambient'}`}
-                                                aria-hidden="true"
-                                            />
-                                            {g.biz_group}
-                                        </td>
-                                        <td className="num">{g.skus}</td>
-                                        <td className="num">
-                                            {num(g.order_qty)}
-                                            <span className="cell-pct">{formatShare(unitShare)}</span>
-                                        </td>
-                                        <td className="num">
-                                            {money(g.cost)}
-                                            <span className="cell-pct">{formatShare(costShare)}</span>
-                                        </td>
-                                    </tr>
-                                )
-                            })}
-                        </tbody>
-                        <tfoot>
-                            <tr className="summary-total">
-                                <td>Total</td>
-                                <td className="num">{totals.skus}</td>
-                                <td className="num">{num(totals.order_qty)}</td>
-                                <td className="num">{money(totals.cost)}</td>
-                            </tr>
-                        </tfoot>
-                    </table>
                     <p className="restock-legend">
                         <span className="cat-dot cat-dot--chill" aria-hidden="true" /> short shelf life, ordered at the
                         median year (P50) · <span className="cat-dot cat-dot--ambient" aria-hidden="true" /> shelf-stable,
-                        ordered at P75. The percentage next to each number is that category&rsquo;s share of the Units
-                        column and of the Cost column respectively.
+                        ordered at P75. Recommended = category quantile × (1 + growth), rounded up to whole cartons.
+                        Current stock is not deducted because the <code>stock</code> table is unreliable.
+                        {' '}excluded: {num(meta?.excluded?.not_significant)} not holiday-sensitive ·{' '}
+                        {num(meta?.excluded?.not_sold_last_year)} not sold last year ·{' '}
+                        {num(meta?.excluded?.below_min_amount)} below threshold.
                     </p>
-
-                    <p className="restock-legend">
-                        Basis: net units sold inside the window from <code>c_daily_sku</code> (refunds netted out,
-                        non-product lines excluded). Recommended = category quantile (Fresh/Bakery P50 · shelf-stable P75
-                        · festive gift P90) × (1 + growth), then rounded up to whole cartons — this is a purchase
-                        quantity, so a small demand can become one full carton. SKUs without a reliable pack size are
-                        ordered per unit. Current stock is not deducted because the <code>stock</code> table is
-                        unreliable.{' '}
-                        <b>Unit cost</b> is the purchase price per unit — the latest supplier quote, falling back to{' '}
-                        <code>product.LastOrderPrice</code>; it is not the retail price, so cost = unit cost × units
-                        ordered. When that price exceeds the retail price the stored value is likely a carton price, so it
-                        is divided by the pack size (<i>price adj.</i>); if it is still above retail the row is marked{' '}
-                        <i>price?</i> and left out of the cost total.
-                    </p>
-                </>
+                </div>
             )}
         </section>
     )

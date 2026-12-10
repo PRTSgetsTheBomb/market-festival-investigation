@@ -1,0 +1,26 @@
+/* 悬停大图弹层：fixed 定位，坐标由组件算好直接传入，这里不做任何 transform */
+.thumb-pop {
+  position: fixed;
+  z-index: 100;
+  padding: 6px;
+  border: 1px solid #e3e6e9;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(31, 35, 40, 0.18);
+  pointer-events: none;
+}
+
+.thumb-pop img {
+  display: block;
+  width: 220px;
+  height: 220px;
+  border-radius: 4px;
+  background: #f6f8fa;
+  object-fit: contain;
+}
+
+/* 缩略图可以用 Tab 聚焦（聚焦即预览），所以需要一个可见的焦点环 */
+.board-mover-thumb:focus-visible {
+  outline: 2px solid #0969da;
+  outline-offset: 2px;
+}

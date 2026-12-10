@@ -461,11 +461,11 @@
 
 .restock-table--sku .col-rank { width: 46px; }
 .restock-table--sku .col-code { width: 84px; }
-.restock-table--sku .col-name { width: 260px; }
+.restock-table--sku .col-name { width: 280px; }
 .restock-table--sku .col-category { width: 150px; }
 .restock-table--sku .col-hist { width: 72px; }
-.restock-table--sku .col-quantile { width: 92px; }
-.restock-table--sku .col-order { width: 128px; }
+.restock-table--sku .col-quantile { width: 80px; }
+.restock-table--sku .col-order { width: 116px; }
 .restock-table--sku .col-pack { width: 96px; }
 .restock-table--sku .col-carton { width: 84px; }
 .restock-table--sku .col-unit { width: 88px; }
@@ -473,7 +473,7 @@
 .restock-table--sku .col-retail { width: 84px; }
 .restock-table--sku .col-profit { width: 96px; }
 .restock-table--sku .col-margin { width: 84px; }
-.restock-table--sku .col-flags { width: 200px; }
+.restock-table--sku .col-flags { width: 170px; }
 .restock-table--sku .col-actual { width: 80px; }
 
 .restock-table--sku thead th {
@@ -530,7 +530,7 @@
 /* 名称过长时截断，否则列宽会被撑开、冻结边界跟着漂移 */
 .sku-name {
   display: inline-block;
-  max-width: 230px;
+  max-width: 250px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -575,7 +575,8 @@
   display: inline-block;
   margin-left: 5px;
   font-size: 10px;
-  color: #b8bec8;
+  /* #b8bec8 对比度不足 2:1，加深到过 WCAG AA */
+  color: #59636e;
 }
 
 .sort-th--active .sort-ind {
@@ -587,7 +588,8 @@
 }
 
 .restock-range {
-  color: #999;
+  /* #999 在白底上只有 2.85:1，加深到 #59636e 过 WCAG AA（4.5:1） */
+  color: #59636e;
   font-size: 12px;
 }
 
@@ -714,7 +716,8 @@
 .restock-legend {
   margin-top: 10px;
   font-size: 12px;
-  color: #888;
+  /* #888 只有 3.54:1，同样加深过线 */
+  color: #59636e;
   line-height: 1.7;
 }
 
@@ -751,4 +754,436 @@
   font-weight: 600;
   color: #333;
   padding-top: 9px;
+}
+
+/* 头部 KPI 行：对齐参考版面的四卡布局 */
+.restock-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0 4px;
+}
+
+/* Step 2：Forecast vs Actual 图区块 */
+.restock-fcchart {
+  margin: 18px 0 6px;
+}
+
+/* ── Forecast vs Actual：坐标轴上的 22px 缩略图 + 悬停放大 ──────────────
+   坐标轴标签画在 canvas 上，挂不了 DOM 事件，所以放大交给 tooltip：
+   悬停任一行柱子，tooltip 里显示 200px 大图与两列数值。 */
+.fc-tip {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  max-width: 400px;
+  /* ECharts 的 tooltip 容器自带 white-space: nowrap，长商品名会一路撑出去被裁掉 */
+  white-space: normal;
+}
+
+.fc-tip-img {
+  width: 200px;
+  height: 200px;
+  flex: none;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #f6f8fa;
+  border: 1px solid #e3e6e9;
+}
+
+.fc-tip-body {
+  min-width: 130px;
+  /* 400 - 200 图 - 10 间距：剩下的宽度给文字，超长的名字换行而不是把弹层撑破 */
+  max-width: 190px;
+}
+
+.fc-tip-name {
+  font-weight: 650;
+  line-height: 1.45;
+  color: #1f2328;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.fc-tip-code {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #6e7781;
+  font-variant-numeric: tabular-nums;
+}
+
+.fc-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #57606a;
+}
+
+.fc-tip-row b {
+  margin-left: auto;
+  color: #1f2328;
+  font-variant-numeric: tabular-nums;
+}
+
+.fc-tip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}
+
+.restock-kpi {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid #e3e6e9;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(31, 35, 40, 0.04), 0 2px 8px rgba(31, 35, 40, 0.04);
+}
+
+.restock-kpi::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #0969da, #54aeff);
+}
+
+.restock-kpi-value {
+  font-size: 22px;
+  font-weight: 650;
+  color: #1f2328;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.restock-kpi-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #57606a;
+}
+
+.restock-kpi-sub {
+  font-size: 11px;
+  color: #6e7781;
+}
+
+@media (max-width: 900px) {
+  .restock-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ════════════════════════════════════════════════════════════
+   参考版面重构：Demand Forecast & Replenishment Dashboard
+   卡片（.dash-card）= 白底圆角容器；KPI 行、图表卡、两栏网格
+   ════════════════════════════════════════════════════════════ */
+
+.restock-dash {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dash-card {
+  background: #fff;
+  border: 1px solid #e3e6e9;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(31, 35, 40, 0.04), 0 2px 8px rgba(31, 35, 40, 0.04);
+  padding: 16px 18px;
+}
+
+/* 头部卡：标题 + 副标题 + 筛选行 */
+.dash-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dash-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: #1f2328;
+}
+
+.dash-sub {
+  margin: 0;
+  font-size: 12px;
+  color: #59636e;
+}
+
+.dash-sub b {
+  color: #333;
+  font-weight: 600;
+}
+
+/* 日期是推出来的（AFL 决赛日），用琥珀色小字标注，别让人当成官方赛程 */
+.dash-est {
+  color: #9a6700;
+}
+
+/* 头部卡里的筛选行不需要自带边框/背景，叠在卡片里即可 */
+.dash-head .restock-params {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  background: #f6f8fa;
+  border: 1px solid #eaeef2;
+  border-radius: 10px;
+}
+
+/* KPI 行：图标 + 文本三段（值/标签/副注） */
+.dash-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.dash-kpi {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: #fff;
+  border: 1px solid #e3e6e9;
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(31, 35, 40, 0.04), 0 2px 8px rgba(31, 35, 40, 0.04);
+  padding: 12px 14px;
+}
+
+.dash-kpi-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+}
+
+.dash-kpi-icon--blue {
+  color: #0969da;
+  background: #ddf4ff;
+}
+
+.dash-kpi-icon--green {
+  color: #1a7f37;
+  background: #dafbe1;
+}
+
+.dash-kpi-icon--amber {
+  color: #9a6700;
+  background: #fff8c5;
+}
+
+.dash-kpi-icon--violet {
+  color: #6639ba;
+  background: #fbefff;
+}
+
+.dash-kpi-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.dash-kpi-value {
+  font-size: 21px;
+  font-weight: 700;
+  color: #1f2328;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.dash-kpi-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #57606a;
+}
+
+.dash-kpi-sub {
+  font-size: 11px;
+  color: #59636e;
+}
+
+/* 卡片头：标题居左，说明和按钮居右 */
+.dash-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.dash-card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  color: #1f2328;
+}
+
+.dash-card-note {
+  margin-left: auto;
+  font-size: 12px;
+  color: #59636e;
+}
+
+.dash-csv {
+  margin-left: 0;
+}
+
+/* 卡头里的排序下拉（卡片视图用；表格视图走表头点击） */
+.dash-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #57606a;
+}
+
+/* 去掉系统默认外观，换成和筛选区一致的圆角边框 + 自绘箭头 */
+.dash-sort select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 5px 28px 5px 10px;
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+  background: #fff url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2357606a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center;
+  font-size: 12px;
+  font-weight: 500;
+  color: #1f2328;
+  cursor: pointer;
+  transition: border-color 0.12s ease;
+}
+
+.dash-sort select:hover {
+  border-color: #0969da;
+}
+
+.dash-sort select:focus-visible {
+  outline: 2px solid #0969da;
+  outline-offset: 1px;
+}
+
+/* 展开列表：Chrome/Edge 允许美化 option；其他浏览器退回默认但仍有内边距 */
+.dash-sort option {
+  padding: 6px 10px;
+  font-size: 12.5px;
+  color: #1f2328;
+  background: #fff;
+}
+
+.dash-sort option:checked {
+  background: #ddf4ff linear-gradient(0deg, #ddf4ff, #ddf4ff);
+  color: #0a3069;
+  font-weight: 600;
+}
+
+/* 图表卡：ECharts 自带上边距，去掉区块自带的 */
+.dash-chart .restock-fcchart {
+  margin: 0;
+}
+
+/* 下方两栏：汇总表（2fr）+ 侧面板（1fr） */
+.dash-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+/* 侧面板：品类订货金额横条（对应参考图的 Stock Aging 条） */
+.cat-bar-row {
+  margin-bottom: 12px;
+}
+
+.cat-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #1f2328;
+  margin-bottom: 4px;
+}
+
+.cat-bar-head b {
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-track {
+  height: 8px;
+  border-radius: 4px;
+  background: #eaeef2;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  width: var(--w, 0%);
+  border-radius: 4px;
+  background: linear-gradient(90deg, #0969da, #54aeff);
+}
+
+.cat-bar-sub {
+  margin: 3px 0 0;
+  font-size: 11px;
+  color: #59636e;
+}
+
+/* 侧面板底部的回测统计 */
+.dash-backtest {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #eaeef2;
+}
+
+.dash-backtest-title {
+  font-size: 12px;
+  font-weight: 650;
+  color: #1f2328;
+  margin-bottom: 8px;
+}
+
+.dash-backtest-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.dash-backtest-grid dt {
+  font-size: 11px;
+  color: #59636e;
+}
+
+.dash-backtest-grid dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: #1f2328;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-footnote {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #eaeef2;
+}
+
+@media (max-width: 900px) {
+  .dash-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dash-grid {
+    grid-template-columns: 1fr;
+  }
 }

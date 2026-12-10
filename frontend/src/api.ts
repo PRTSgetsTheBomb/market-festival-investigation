@@ -125,6 +125,8 @@ export interface ForecastMeta {
         d_window_end: string
         lead_days: number
         trail_days: number
+        /** 锚点日期是按规律推的（AFL 决赛日由联盟公布），不是官方日期 */
+        estimated?: boolean
     }
     history_years?: number[]
     params?: { growth: number; min_amount: number; limit: number }
@@ -256,7 +258,9 @@ export interface UpliftTotals {
 }
 
 export const api = {
-    summary: () => get<SummaryRow>('/summary', {}),
+    /** 不传参数 = 整个快照期的全店汇总；传 holiday+yr（可加 biz_group）= 该节日窗口汇总 */
+    summary: (holiday?: string, yr?: number, bizGroup?: string) =>
+        get<SummaryRow>('/summary', { holiday, yr, biz_group: bizGroup }),
     yoy: (holiday: string, bizGroup?: string) =>
         get<YoyRow>('/yoy', { holiday, biz_group: bizGroup }),
 
@@ -288,7 +292,10 @@ export const api = {
         limit = 100,
         sort = 'order_qty',
         dir: 'asc' | 'desc' = 'desc',
+        bizGroup?: string,
         packOverrides?: Record<string, number>,
+        /** true = 不按 limit 截断，导出 CSV 用 */
+        all = false,
     ) => {
         const pack = packOverrides
             ? Object.entries(packOverrides)
@@ -303,7 +310,9 @@ export const api = {
             limit,
             sort,
             dir,
+            biz_group: bizGroup,
             pack: pack || undefined,
+            all: all ? 1 : undefined,
         })
     },
 

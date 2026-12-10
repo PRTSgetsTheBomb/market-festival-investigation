@@ -283,8 +283,145 @@ export interface SummaryRow {
  * （customer 表里叫 POINTOFSALES），按它去重数出来的是会员 ID 数而不是顾客数。
  */
 const SUMMARY_CACHE = Symbol.for('market.summary')
+const SUMMARY_WINDOW_CACHE = Symbol.for('market.summary.window')
 
-export async function getSummary(): Promise<SummaryRow> {
+export async function getSummary(holiday?: string, yr?: number, bizGroup?: string): Promise<SummaryRow> {
+    if (holiday == null || yr == null) return getSnapshotSummary()
+
+    // ── 按节日窗口汇总：KPI 卡跟随控制条的节日/年份/品类 ──
+    const store = globalThis as unknown as {
+        [SUMMARY_WINDOW_CACHE]?: Map<string, { at: number; value: SummaryRow }>
+    }
+    const cache = (store[SUMMARY_WINDOW_CACHE] ??= new Map())
+    const cacheKey = `${holiday}|${yr}|${bizGroup ?? ''}`
+    const TTL = 10 * 60 * 1000
+    const cached = cache.get(cacheKey)
+    if (cached && Date.now() - cached.at < TTL) return cached.value
+
+    const [win] = await q<{ d_start: string | null; d_end: string | null }>(
+        `SELECT MIN(d) AS d_start, MAX(d) AS d_end
+           FROM c_calendar
+          WHERE holiday = ? AND yr = ?`,
+        [holiday, yr],
+    )
+    if (!win?.d_start || !win?.d_end) {
+        const empty: SummaryRow = {
+            revenue: 0, units: 0, orders: 0, covered_sales: 0, cogs: 0,
+            gross_profit: null, margin_pct: null, cost_coverage_pct: 0,
+            d_start: holiday, d_end: String(yr),
+        }
+        cache.set(cacheKey, { at: Date.now(), value: empty })
+        return empty
+    }
+
+    // 毛利：按 SKU 聚合窗口销量，再用 SKU 均价校验成本可信度（与快照口径一致）。
+    // 这份逐 SKU 结果对所有品类过滤共享，按窗口缓存——不然每个品类都要重扫一遍
+    // 19 万行切片；品类编码曾试过 IN 列表，Asian Grocery 有 1.8 万个编码，解析就崩
+    // 窗口日期是固定的，但快照会重导，所以这份缓存也要过期：TTL 比 KPI 汇总长，
+    // 因为它冷启动要 2 s 左右，而重算一次的收益只是跟上一次导入
+    const SKU_TTL = 30 * 60 * 1000
+    const skuCacheKey = `skus|${win.d_start}|${win.d_end}`
+    type SkuAgg = { code: string; sales: number; qty: number; uc: number }
+    const skuCached = cache.get(skuCacheKey)
+    let skuAggs =
+        skuCached && Date.now() - skuCached.at < SKU_TTL
+            ? (skuCached.value as unknown as SkuAgg[])
+            : undefined
+    if (!skuAggs) {
+        skuAggs = await q<SkuAgg>(
+            `SELECT s.product_code AS code,
+                    SUM(s.sales) AS sales,
+                    SUM(s.qty)   AS qty,
+                    MAX(m.unit_cost) AS uc
+               FROM c_daily_sku s
+               JOIN c_sku_margin m ON m.product_code = s.product_code
+              WHERE s.d BETWEEN ? AND ?
+                AND m.unit_cost > 0
+              GROUP BY s.product_code
+             HAVING SUM(s.qty) > 0
+                AND MAX(m.unit_cost) < SUM(s.sales) / SUM(s.qty)`,
+            [win.d_start, win.d_end],
+        )
+        cache.set(skuCacheKey, { at: Date.now(), value: skuAggs as unknown as SummaryRow })
+    }
+
+    // 品类编码集合：product 表一次查询，几万个编码对 TS 的 Set 来说不算事
+    let catCodes: Set<string> | null = null
+    if (bizGroup) {
+        const codes = await q<{ code: string }>(
+            `SELECT p.ProductCode AS code
+               FROM product p
+               LEFT JOIN c_category_map cm ON cm.category_name = p.CategoryName
+              WHERE CASE WHEN p.ProductCode = '291874' THEN 'Manual Price'
+                         ELSE COALESCE(cm.biz_group, 'Uncategorised') END = ?`,
+            [bizGroup],
+        )
+        if (codes.length === 0) {
+            const none: SummaryRow = {
+                revenue: 0, units: 0, orders: 0, covered_sales: 0, cogs: 0,
+                gross_profit: null, margin_pct: null, cost_coverage_pct: 0,
+                d_start: String(win.d_start), d_end: String(win.d_end),
+            }
+            cache.set(cacheKey, { at: Date.now(), value: none })
+            return none
+        }
+        catCodes = new Set(codes.map((c) => c.code))
+    }
+
+    let coveredRaw = 0
+    let cogsRaw = 0
+    for (const r of skuAggs) {
+        if (catCodes && !catCodes.has(r.code)) continue
+        coveredRaw += Number(r.sales)
+        cogsRaw += Number(r.qty) * Number(r.uc)
+    }
+    const covered = Math.round(coveredRaw * 100) / 100
+    const cogs = Math.round(cogsRaw * 100) / 100
+
+    // 全店口径：revenue / units / invoices（发票只有全店维度）
+    const [storeRow] = await q<{ revenue: number; units: number; orders: number }>(
+        `SELECT ROUND(SUM(sales), 2) AS revenue,
+                ROUND(SUM(qty), 2)   AS units,
+                SUM(invoices)        AS orders
+           FROM c_daily_store
+          WHERE d BETWEEN ? AND ?`,
+        [win.d_start, win.d_end],
+    )
+    let revenue = Number(storeRow?.revenue ?? 0)
+    let units = Number(storeRow?.units ?? 0)
+
+    // 品类过滤时，revenue/units 换成该品类的窗口销量（c_daily_group 是预聚合日表，很快）
+    if (bizGroup) {
+        const [catRow] = await q<{ revenue: number; units: number }>(
+            `SELECT ROUND(SUM(g.sales), 2) AS revenue, ROUND(SUM(g.qty), 2) AS units
+               FROM c_daily_group g
+               JOIN c_calendar c ON c.d = g.d
+              WHERE c.holiday = ? AND c.yr = ? AND g.biz_group = ?`,
+            [holiday, yr, bizGroup],
+        )
+        revenue = Number(catRow?.revenue ?? 0)
+        units = Number(catRow?.units ?? 0)
+    }
+
+    const gp = covered > 0 ? covered - cogs : null
+
+    const value: SummaryRow = {
+        revenue,
+        units,
+        orders: Number(storeRow?.orders ?? 0),
+        covered_sales: covered,
+        cogs,
+        gross_profit: gp == null ? null : Math.round(gp * 100) / 100,
+        margin_pct: gp == null || covered <= 0 ? null : Math.round((gp / covered) * 1000) / 10,
+        cost_coverage_pct: revenue > 0 ? Math.round((covered / revenue) * 1000) / 10 : 0,
+        d_start: String(win.d_start),
+        d_end: String(win.d_end),
+    }
+    cache.set(cacheKey, { at: Date.now(), value })
+    return value
+}
+
+async function getSnapshotSummary(): Promise<SummaryRow> {
     const store = globalThis as unknown as { [SUMMARY_CACHE]?: { at: number; value: SummaryRow } }
     const cached = store[SUMMARY_CACHE]
     if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.value

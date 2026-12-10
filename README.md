@@ -63,7 +63,7 @@ DB_NAME=prod_20261023
 | `GET /api/baseline` | `holiday` 必填，`biz_group` 选填 | 节期之前 28 天的日均销售额 `base`（已剔除其他节日的 during 日），只用来画参考虚线 |
 | `GET /api/comparison` | `holiday` 必填，`yr` 选填 | 各业务组的星期对齐指数 `idx`（1.00 为常态） |
 | `GET /api/top-products` | `holiday` 必填，`yr` 选填（默认 2024），`limit` 选填（1–100，默认 20） | 按 `uplift` 降序的爆款商品，`category` 经 `c_category_map` 映射成与 Category index 同一套 `biz_group` |
-| `GET /api/forecast` | `holiday`、`target_yr` 必填；`growth`、`min_amount`、`limit`、`sort`、`dir` 选填；`pack` 选填（临时预览用的人工箱规，`code:unit,code:unit`，最多 200 条） | 按节日预测备货量、成本与毛利。箱规优先级：`pack` > `c_pack_override` 表 > 供应商报价 | 
+| `GET /api/forecast` | `holiday`、`target_yr` 必填；`growth`、`min_amount`、`limit`、`sort`、`dir` 选填；`pack` 选填（临时预览用的人工箱规，`code:unit,code:unit`，最多 200 条） | 按节日预测备货量、成本与毛利。箱规优先级：`pack` > `c_pack_override` 表 > 供应商报价。窗口日期由 `backend/lib/holidays.ts` 的规则推（农历 / 固定日 / 第几个星期几 / 复活节 / 圣诞）；AFL Grand Final 由联盟每年公布、没有法定规则，按「9 月最后一个星期五」推（与 2023–2026 的实际日期一致），并在 `meta.window.estimated` 标记，其余节日不带该字段 | 
 | `GET /api/pack-override` | 无 | 列出所有长期保存的人工箱规 |
 | `PUT /api/pack-override` | `code`、`unit` 必填，`note` 选填 | 新增或覆盖某个 SKU 的每箱件数，写入 `c_pack_override` |
 | `DELETE /api/pack-override` | `code` 必填 | 删除该 SKU 的人工箱规，回落到供应商报价 |

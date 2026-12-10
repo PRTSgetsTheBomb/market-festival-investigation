@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { forecast } from '@/lib/forecast'
-import { HttpError, readDir, readGrowth, readHoliday, readLimit, readMinAmount, readPackOverrides, readSort, readTargetYear } from '@/lib/validate'
+import { HttpError, readBizGroup, readDir, readGrowth, readHoliday, readLimit, readMinAmount, readPackOverrides, readSort, readTargetYear } from '@/lib/validate'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -15,9 +15,12 @@ export async function GET(req: NextRequest) {
         const limit = readLimit(sp.get('limit'), 100, 500)
         const sort = readSort(sp.get('sort'))
         const dir = readDir(sp.get('dir'))
+        const bizGroup = readBizGroup(sp.get('biz_group'))
+        // 导出 CSV 时要全量：不能只给 limit 行
+        const all = sp.get('all') === '1'
         const packOverrides = readPackOverrides(sp.get('pack'))
 
-        const result = await forecast({ holiday, targetYr, growth, minAmount, limit, sort, dir, packOverrides })
+        const result = await forecast({ holiday, targetYr, growth, minAmount, limit, sort, dir, bizGroup, all, packOverrides })
         return Response.json(result)
     } catch (err) {
         const status = err instanceof HttpError ? err.status : 500

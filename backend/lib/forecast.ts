@@ -1,6 +1,6 @@
 import { q } from './db'
 import { loadPackOverrideMap } from './queries'
-import { buildWindow, UNSUPPORTED, type Window } from './holidays'
+import { buildWindow, type Window } from './holidays'
 
 /** 用户确认的分析范围：2023.12 – 2026.10（节点数据的实际覆盖）。 */
 export const HISTORY_START = '2023-12-01'
@@ -14,6 +14,10 @@ export interface ForecastParams {
     limit: number
     sort?: string
     dir?: 'asc' | 'desc'
+    /** 只算一个品类（biz_group）；不传则全店 */
+    bizGroup?: string
+    /** true = 返回全部行（导出 CSV 用）；默认按 limit 截断 */
+    all?: boolean
     /** 人工填写的箱规，优先于报价表 */
     packOverrides?: Map<string, number>
 }
@@ -389,13 +393,6 @@ function compareRows(a: ForecastRow, b: ForecastRow, key: string, dir: 'asc' | '
 export async function forecast(params: ForecastParams): Promise<ForecastResult> {
     const { holiday, targetYr, growth, minAmount, limit } = params
 
-    if (UNSUPPORTED.has(holiday)) {
-        return {
-            data: [],
-            meta: { holiday, target_yr: targetYr, supported: false, reason: `${holiday} has no fixed date rule, so the ${targetYr} window must be entered manually` },
-        }
-    }
-
     const [event] = await q<{ lead_days: number; trail_days: number; tier: number }>(
         `SELECT lead_days, trail_days, tier FROM c_event WHERE holiday = ? ORDER BY yr DESC LIMIT 1`,
         [holiday],
@@ -405,7 +402,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
 
     const target = buildWindow(holiday, targetYr, leadDays, trailDays)
     if (!target) {
-        return { data: [], meta: { holiday, target_yr: targetYr, supported: false, reason: 'no date rule' } }
+        return { data: [], meta: { holiday, target_yr: targetYr, supported: false, reason: 'no date rule for this holiday' } }
     }
 
     // 历史年：窗口必须完整落在 [HISTORY_START, HISTORY_END] 内
@@ -494,6 +491,8 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             continue
         }
         const info = products.get(code) ?? { name: null, category: null, biz_group: 'Unmapped', last_order_price: null, retail_price: null, image: null }
+        // Target Category：只保留指定品类，其余 SKU 整个不进预测
+        if (params.bizGroup && info.biz_group !== params.bizGroup) continue
         const hist: HistYear[] = []
         const values: number[] = []
         for (const yr of historyYears) {
@@ -689,7 +688,8 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     })
 
     return {
-        data: rows.slice(0, limit),
+        // all=true 时不截断：导出 CSV 必须拿到每一行，否则用户以为导出了完整采购单
+        data: params.all ? rows : rows.slice(0, limit),
         meta: {
             holiday,
             target_yr: targetYr,

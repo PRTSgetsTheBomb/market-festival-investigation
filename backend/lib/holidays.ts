@@ -8,12 +8,15 @@ import { Lunar } from 'lunar-typescript'
 export interface EventDates {
     d_start: string // YYYY-MM-DD
     d_end: string
+    /** 日期是按规律推的，不是官方公布的（目前只有 AFL 决赛日） */
+    estimated?: boolean
 }
 
 type Rule =
     | { kind: 'lunar'; month: number; day: number }
     | { kind: 'fixed'; month: number; day: number }
     | { kind: 'nthWeekday'; month: number; weekday: number; nth: number }
+    | { kind: 'lastWeekday'; month: number; weekday: number }
     | { kind: 'observedMonday'; month: number; day: number }
     | { kind: 'easter' }
     | { kind: 'christmas' }
@@ -28,12 +31,13 @@ const RULES: Record<string, Rule> = {
     'Anzac Day': { kind: 'fixed', month: 4, day: 25 },
     'Mothers Day': { kind: 'nthWeekday', month: 5, weekday: 0, nth: 2 },
     'Melbourne Cup': { kind: 'nthWeekday', month: 11, weekday: 2, nth: 1 },
+    // 决赛日由联盟每年公布，没有法定规则；但 c_event 里 2023–2026 都是「9 月最后一个星期五」，
+    // 就按这个规律推，并在窗口上标 estimated——没有规则也不该让整个预测不可用，
+    // 历史各年的真实日期都在 c_event 里，预测本身只用相对天数
+    'AFL Grand Final': { kind: 'lastWeekday', month: 9, weekday: 5 },
     Easter: { kind: 'easter' },
     'Christmas & New Year': { kind: 'christmas' },
 }
-
-/** 无固定规则的节日（AFL 决赛日由联盟每年公布），目标年无法自动解析。 */
-export const UNSUPPORTED = new Set(['AFL Grand Final'])
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`
@@ -69,7 +73,15 @@ function nthWeekdayOfMonth(year: number, month: number, weekday: number, nth: nu
     return addDays(year, month, 1 + shift + (nth - 1) * 7, 0)
 }
 
-/** 解析节日的锚点日期；AFL 等无规则节日返回 null。 */
+/** 某月最后一个指定星期几（9 月最后一个星期五 = AFL 决赛日的常见位置）。 */
+function lastWeekdayOfMonth(year: number, month: number, weekday: number): Date {
+    // month 传 1-based，这里用「下个月第 0 天」拿到本月最后一天
+    const last = new Date(Date.UTC(year, month, 0))
+    const back = (last.getUTCDay() - weekday + 7) % 7
+    return addDays(year, month, last.getUTCDate() - back, 0)
+}
+
+/** 解析节日的锚点日期；未知节日返回 null。 */
 export function resolveEvent(holiday: string, year: number): EventDates | null {
     const rule = RULES[holiday]
     if (!rule) return null
@@ -93,6 +105,10 @@ export function resolveEvent(holiday: string, year: number): EventDates | null {
         case 'nthWeekday': {
             const day = toIso(nthWeekdayOfMonth(year, rule.month, rule.weekday, rule.nth))
             return { d_start: day, d_end: day }
+        }
+        case 'lastWeekday': {
+            const day = toIso(lastWeekdayOfMonth(year, rule.month, rule.weekday))
+            return { d_start: day, d_end: day, estimated: true }
         }
         case 'easter': {
             const sunday = easterSunday(year)

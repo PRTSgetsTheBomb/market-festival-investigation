@@ -25,6 +25,10 @@ export default function Chart({ option, height = 360, label, onClick }: Props) {
 
         const onResize = () => chart.resize()
         window.addEventListener('resize', onResize)
+        // 容器尺寸变了（切 tab 显隐、栅格换列、侧栏收起）不会触发 window 的 resize，
+        // 只监听 window 会把图留在 0 宽的空白状态
+        const ro = new ResizeObserver(onResize)
+        ro.observe(box.current)
 
         // ECharts 回调里拿 ref，避免每次渲染都重新绑定。
         // 折线图「一条线 = 一个系列」，系列名才是要看的（年份）；柱状图的系列没有名字，
@@ -37,6 +41,7 @@ export default function Chart({ option, height = 360, label, onClick }: Props) {
 
         return () => {
             window.removeEventListener('resize', onResize)
+            ro.disconnect()
             chart.off('click', handler)
             chart.dispose()
             inst.current = null

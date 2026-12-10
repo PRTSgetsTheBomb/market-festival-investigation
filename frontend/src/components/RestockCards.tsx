@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ForecastGroup, ForecastRow } from '../api'
 import { money, num, initialOf } from '../format'
 import '../styles/RestockCards.css'
+import '../styles/ThumbPreview.css'
 
 /**
  * 产品图片存在门店的 POS 机（product.ImageLoadPath = /images/<guid>_blob），
@@ -29,21 +30,49 @@ const slug = (bizGroup: string) => GROUP_SLUG[bizGroup] ?? 'other'
 /** POS 的品类名带序号前缀（09.LIQUOR），卡片上只留可读部分 */
 const cleanCategory = (c: string | null) => (c ? c.replace(/^\d+\s*\.\s*/, '').trim() || c : null)
 
+/** 弹层尺寸：220 图 + 左右各 6px 内边距 + 1px 边框（与 ThumbPreview 一致） */
+const POP = 234
+
 function Thumb({ row, size = 'md' }: { row: ForecastRow; size?: 'sm' | 'md' }) {
     const [broken, setBroken] = useState(false)
+    // 悬停放大：定位逻辑与 ThumbPreview 相同——弹层用 fixed 坐标，
+    // 水平居中于缩略图、贴边内收，顶部放不下翻到下方。
+    // 弹层必须渲染成缩略图的兄弟节点：放进 .sku-thumb 里的话，
+    // `.sku-thumb img { width:100% }` 会连弹层图一起命中，尺寸就炸了
+    const [pop, setPop] = useState<{ left: number; top: number } | null>(null)
     const src = IMAGE_BASE && row.image ? `${IMAGE_BASE}${row.image}` : null
     const letter = initialOf(row.name, row.product_code)
+    const zoomable = src != null && !broken
     return (
-        <div
-            className={`sku-thumb sku-thumb--${slug(row.biz_group)} sku-thumb--${size}`}
-            title={src && !broken ? '' : 'No product photo available'}
-        >
-            {src && !broken ? (
-                <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} />
-            ) : (
-                <span aria-hidden="true">{letter}</span>
+        <>
+            <div
+                className={`sku-thumb sku-thumb--${slug(row.biz_group)} sku-thumb--${size}`}
+                title={zoomable ? '' : 'No product photo available'}
+                onMouseEnter={
+                    zoomable
+                        ? (e) => {
+                              const r = e.currentTarget.getBoundingClientRect()
+                              const left = Math.min(Math.max(r.left + r.width / 2 - POP / 2, 8), window.innerWidth - POP - 8)
+                              let top = r.top - POP - 8
+                              if (top < 8) top = r.bottom + 8
+                              setPop({ left, top })
+                          }
+                        : undefined
+                }
+                onMouseLeave={() => setPop(null)}
+            >
+                {zoomable ? (
+                    <img src={src as string} alt="" loading="lazy" onError={() => setBroken(true)} />
+                ) : (
+                    <span aria-hidden="true">{letter}</span>
+                )}
+            </div>
+            {pop && zoomable && (
+                <div className="thumb-pop" style={{ left: `${pop.left}px`, top: `${pop.top}px` }}>
+                    <img src={src as string} alt={row.name ?? ''} />
+                </div>
             )}
-        </div>
+        </>
     )
 }
 
@@ -149,7 +178,7 @@ export default function RestockCards({ rows, historyYears, groups, sortLabel, on
                 <button type="button" className="restock-link" onClick={onSwitchToTable}>
                     Open the table
                 </button>{' '}
-                for pack sizes, shelf prices and column sorting.
+                for shelf prices and column sorting.
             </p>
 
             {sections.map(({ group, list, cost, units }) => {

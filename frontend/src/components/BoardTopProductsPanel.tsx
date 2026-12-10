@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, imageUrl, type TopProductRow, type UpliftTotals } from '../api'
+import ThumbPreview from './ThumbPreview'
 import { num } from '../format'
 
 /** 面板 3：窗口内销量变动最大的 SKU，沿用上一版 Top products 的表格形态（code + 商品名 + 分类）。
@@ -16,13 +17,17 @@ const LIMIT = 10
 /** 下钻到单个品类时列本来就长，多给几行 */
 const LIMIT_FOCUS = 15
 
-const HEAD_TIP = {
+/** 商品表的 during/expected 只覆盖「节中」几天，跟 KPI 卡的整段窗口不是同一段时间，
+ *  所以提示里要把天数写出来，不然两个数字看起来像是同一份统计的两层。 */
+const headTips = (duringDays?: number) => ({
     category: 'Business group, the same taxonomy the Revenue by category panel uses.',
-    during: 'Sales of the holiday window, in dollars.',
-    expected: 'What those same days sold in the normal weeks outside the holiday, scaled to the same number of days.',
+    during: duringDays
+        ? `Sales on the ${duringDays} holiday days themselves — not the wider window (lead-up + tail) the KPI cards cover.`
+        : 'Sales on the holiday days themselves, not the wider window the KPI cards cover.',
+    expected: 'What those same weekday days earn in normal weeks outside the holiday, scaled to the same number of days.',
     uplift: 'Extra dollars the holiday brought in = during − expected',
     ratio: 'during ÷ expected. — means it never sold outside the holiday, so the ratio is undefined.',
-}
+})
 
 /** 分类 → CSS 类名；配色沿用 ProductTable.css 的 .cat-* */
 const groupSlug = (group: string) => group.toLowerCase().replace(/[^a-z]+/g, '-')
@@ -44,14 +49,18 @@ interface Props {
     yr: number
     /** 只看这个品类（分类下钻）；不传则全店 */
     bizGroup?: string
+    /** 窗口里「节中」的天数，只用于把口径写在表头和提示里 */
+    duringDays?: number
 }
 
-export default function BoardTopProductsPanel({ holiday, yr, bizGroup }: Props) {
+export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDays }: Props) {
     const [dir, setDir] = useState<'desc' | 'asc'>('desc')
     const [rows, setRows] = useState<TopProductRow[]>([])
     const [totals, setTotals] = useState<UpliftTotals | null>(null)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
+    const tips = headTips(duringDays)
+    const span = duringDays ? `the ${duringDays} holiday days` : 'the holiday days'
 
     useEffect(() => {
         let cancelled = false
@@ -81,8 +90,8 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup }: Props) 
                     {loading && rows.length === 0
                         ? 'loading…'
                         : totals
-                          ? `${signedMoney(totals.net_uplift)} net · ${num(totals.skus_up)} SKUs up / ${num(totals.skus_down)} down · ${num(totals.skus)} SKUs above $${MIN_DURING}`
-                          : `${rows.length} SKUs`}
+                            ? `${signedMoney(totals.net_uplift)} net across ${span} · ${num(totals.skus_up)} SKUs up / ${num(totals.skus_down)} down · ${num(totals.skus)} SKUs above $${MIN_DURING}`
+                            : `${rows.length} SKUs`}
                 </span>
                 <span className="board-years" role="group" aria-label="Direction">
                     <button
@@ -110,7 +119,7 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup }: Props) 
                 <div className="board-mover-scroll">
                     <table
                         className="board-mover-table"
-                        aria-label={`Top ${rows.length} products moving ${dir === 'desc' ? 'up' : 'down'} during the ${yr} ${holiday} window`}
+                        aria-label={`Top ${rows.length} products moving ${dir === 'desc' ? 'up' : 'down'} during ${span} of the ${yr} ${holiday} holiday`}
                     >
                         <thead>
                             <tr>
@@ -118,11 +127,11 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup }: Props) 
                                 <th className="col-code">code</th>
                                 <th className="col-name">product</th>
                                 {/* 下钻时每行都是同一个品类，这一列只是重复 */}
-                                {!bizGroup && <Head tip={HEAD_TIP.category}>category</Head>}
-                                <Head tip={HEAD_TIP.during} right>during</Head>
-                                <Head tip={HEAD_TIP.expected} right>expected</Head>
-                                <Head tip={HEAD_TIP.uplift} right>uplift</Head>
-                                <Head tip={HEAD_TIP.ratio} right>ratio</Head>
+                                {!bizGroup && <Head tip={tips.category}>category</Head>}
+                                <Head tip={tips.during} right>during</Head>
+                                <Head tip={tips.expected} right>expected</Head>
+                                <Head tip={tips.uplift} right>uplift</Head>
+                                <Head tip={tips.ratio} right>ratio</Head>
                                 <th>flag</th>
                             </tr>
                         </thead>
@@ -139,16 +148,7 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup }: Props) 
                                         <td className="col-code">{r.product_code}</td>
                                         <td className="col-name">
                                             <span className="board-mover-namecell">
-                                                {thumb && (
-                                                    <img
-                                                        className="board-mover-thumb"
-                                                        src={thumb}
-                                                        alt=""
-                                                        loading="lazy"
-                                                        // 图片可能 404 或服务器抖动，加载失败就收起缩略图，不留破图标
-                                                        onError={(e) => { e.currentTarget.style.visibility = 'hidden' }}
-                                                    />
-                                                )}
+                                                {thumb && <ThumbPreview src={thumb} alt={shown} />}
                                                 <span className="board-mover-name" title={shown}>{shown}</span>
                                             </span>
                                         </td>
@@ -174,7 +174,7 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup }: Props) 
                                     ratio = during ÷ expected, matched on weekday. flag:
                                     {' '}<b>spike</b> ≥ 2× · <b>up</b> 1.2–2× · <b>flat</b> 0.8–1.2× · <b>down</b> &lt; 0.8× ·
                                     {' '}<b>seasonal</b> barely sells outside the holiday · <b>new</b> never sold before it.
-                                    SKUs under ${MIN_DURING} in the window are hidden — too small to rank.
+                                    SKUs under ${MIN_DURING} across {span} are hidden — too small to rank.
                                 </td>
                             </tr>
                         </tfoot>
