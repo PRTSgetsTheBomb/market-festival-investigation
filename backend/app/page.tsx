@@ -1,3 +1,5 @@
+import styles from './page.module.css'
+
 // 硬编码的 API 测试链接列表
 const endpoints = [
     ['/api/yoy?holiday=Easter', 'year-over-year daily curve'],
@@ -9,14 +11,19 @@ const endpoints = [
 // 首页组件
 export default function Home() {
     return (
-        <main>
-            <h1>Market Analysis API</h1>
-            <p>Data Snapshot: 2022-12-01 to 2026-10-22 (prod_20261023)</p>
+        <main className={styles.catalog}>
+            <header><p className={styles.kicker}>Retail intelligence / Developer tools</p>
+                <h1>Market Analysis API</h1>
+                <p>Explore the holiday sales data with these read-only sample requests.</p>
+            </header>
+            <p className={styles.snapshot}>Sales snapshot <strong>01 Dec 2022 – 22 Oct 2026</strong> <code>prod_20261023</code></p>
+            <h2>Sample requests</h2>
             <ul>
                 {endpoints.map(([url, label]) => (
-                    <li key={url}>
-                        <a href={url}>{url}</a> &mdash; {label}
-                    </li>
+                    <li key={url}><a href={url}><span className={styles.method}>GET</span>
+                        <span className={styles.request}><strong>{label}</strong><code>{url}</code></span>
+                        <span aria-hidden="true">→</span>
+                    </a></li>
                 ))}
             </ul>
         </main>

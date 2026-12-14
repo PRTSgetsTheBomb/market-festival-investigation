@@ -128,7 +128,7 @@ export default function LegacyAnalysis() {
   ).sort((a, b) => a - b)
 
   return (
-    <>
+    <section className="workspace-ui workspace-legacy" aria-label="Historical analysis">
       <TopBar
         holiday={holiday}
         bizGroup={bizGroup}
@@ -258,12 +258,12 @@ export default function LegacyAnalysis() {
                 onPick={setYr}
               />
             ) : (
-              <ProductTable rows={products.data} />
+              <div className="workspace-table-scroll" tabIndex={0} role="region" aria-label="Scrollable historical products"><ProductTable rows={products.data} /></div>
             ))}
         </section>
       </div>
 
       <RestockPlan />
-    </>
+    </section>
   )
 }

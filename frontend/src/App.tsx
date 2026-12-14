@@ -1,6 +1,7 @@
 import RetailBoard from './components/RetailBoard'
 import LegacyAnalysis from './components/LegacyAnalysis'
 import './styles/App.css'
+import './styles/Workspace.css'
 
 /**
  * 旧的分析区（筛选条 + 四张图 + Restock）整体搬进了 components/LegacyAnalysis。
@@ -15,11 +16,6 @@ const SHOW_LEGACY = false
 export default function App() {
   return (
     <main className='app'>
-      <h1 className='title'>Holiday Sales Inspect</h1>
-      <p className='description'>
-        snapshot: 2022-12-01 - 2026-10-22 · index 1.00 = a normal day of that weekday
-      </p>
-
       <RetailBoard />
 
       {SHOW_LEGACY && <LegacyAnalysis />}

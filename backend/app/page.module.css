@@ -1,0 +1,15 @@
+.catalog { max-width: 900px; margin: 0 auto; padding: clamp(16px, 4vw, 48px); color: #172f38; font: 15px/1.55 system-ui, sans-serif; }
+.catalog header { color: #fff; background: #183a40; padding: clamp(20px, 4vw, 38px); border-radius: 16px; }
+.catalog h1 { margin: 8px 0; line-height: 1.1; font-size: clamp(26px, 4vw, 42px); letter-spacing: -0.04em; }
+.catalog header p { margin: 0; color: #d6e8e7; }
+.catalog header .kicker { color: #a6e2d7; font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; font-weight: 650; }
+.snapshot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 14px 0; border-bottom: 1px solid #cbdad9; color: #465f64; }
+.catalog h2 { margin: 24px 0 12px; font-size: 20px; }
+.catalog ul { display: grid; gap: 10px; padding: 0; list-style: none; }
+.catalog a { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 14px; padding: 15px; border: 1px solid #cadad8; border-radius: 12px; color: #174d4a; text-decoration: none; }
+.catalog a:hover { background: #edf7f4; border-color: #75a69d; }
+.catalog a:focus-visible { outline: 3px solid #187468; outline-offset: 2px; }
+.method { border-radius: 5px; padding: 3px 7px; background: #ddf2ec; font: 650 12px/1.6 system-ui, sans-serif; }
+.request { display: grid; gap: 3px; }
+.request strong::first-letter { text-transform: uppercase; }
+.request code { color: #465f64; font-size: 12px; overflow-wrap: anywhere; }

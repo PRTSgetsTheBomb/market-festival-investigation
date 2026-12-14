@@ -116,7 +116,7 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDay
             {error && <p className="board-phase-error">{error}</p>}
 
             {rows.length > 0 && (
-                <div className="board-mover-scroll">
+                <div className="board-mover-scroll" tabIndex={0} role="region" aria-label="Scrollable product ranking">
                     <table
                         className="board-mover-table"
                         aria-label={`Top ${rows.length} products moving ${dir === 'desc' ? 'up' : 'down'} during ${span} of the ${yr} ${holiday} holiday`}

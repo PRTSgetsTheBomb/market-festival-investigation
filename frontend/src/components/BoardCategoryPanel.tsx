@@ -120,6 +120,7 @@ export default function BoardCategoryPanel({ holiday, yr, rows, loading, error, 
             {error && <p className="board-phase-error">{error}</p>}
 
             {rows.length > 0 && (
+                <div className="workspace-table-scroll" role="region" tabIndex={0} aria-label="Scrollable category comparison">
                 <table className="board-cat-table" aria-label={`Category performance for the ${yr} ${holiday} window, ordered by ${sort === 'sales' ? 'window revenue' : 'index'}`}>
                     <thead>
                         <tr>
@@ -193,6 +194,7 @@ export default function BoardCategoryPanel({ holiday, yr, rows, loading, error, 
                         })}
                     </tbody>
                 </table>
+                </div>
             )}
 
             {/* 只有 hover 才看得懂的符号等于没解释，所以把有问题的品类逐个点名 */}

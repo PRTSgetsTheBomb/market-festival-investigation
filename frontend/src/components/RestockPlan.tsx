@@ -341,11 +341,12 @@ export default function RestockPlan() {
             <th
                 key={key}
                 className={active ? `${className} sort-th--active` : className}
-                onClick={() => toggleSort(key, kind)}
-                title={`Sort by ${label}`}
+                scope="col"
+                aria-sort={active ? (sort.dir === 'desc' ? 'descending' : 'ascending') : undefined}
             >
-                {label}
-                <span className="sort-ind">{active ? (sort.dir === 'desc' ? '▼' : '▲') : '↕'}</span>
+                <button type="button" className="workspace-sort-button" onClick={() => toggleSort(key, kind)} aria-label={`Sort by ${label}`}>
+                    {label}<span className="sort-ind" aria-hidden="true">{active ? (sort.dir === 'desc' ? '▼' : '▲') : '↕'}</span>
+                </button>
             </th>
         )
     }
@@ -400,7 +401,8 @@ export default function RestockPlan() {
         <section className="restock restock-dash" aria-busy={state.loading}>
             {/* ══ 头部卡：标题 + 筛选（对应参考图的 Dashboard 标题区）══ */}
             <div className="dash-card dash-head">
-                <h2 className="dash-title">Demand Forecast &amp; Replenishment Dashboard</h2>
+                <p className="workspace-kicker">Inventory planning</p>
+                <h2 className="dash-title">Demand forecast &amp; replenishment</h2>
                 <p className="dash-sub">
                     {applied.holiday} · target {applied.targetYr}
                     {/* 选了单个品类时数字只覆盖那一个品类，副标题不写出来就会被当成全店 */}
@@ -737,7 +739,7 @@ export default function RestockPlan() {
                             onSwitchToTable={() => setView('table')}
                         />
                     ) : (
-                        <div className="restock-table-wrap">
+                        <div className="restock-table-wrap" role="region" aria-label="Scrollable SKU details" tabIndex={0}>
                             <table className="restock-table restock-table--sku">
                                 {/* colgroup 必须和 CSS 的固定列宽、冻结列偏移一致，
                                     否则 sticky 前 3 列会错位、后面的列被挤出视口 */}

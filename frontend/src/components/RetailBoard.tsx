@@ -241,7 +241,21 @@ export default function RetailBoard() {
     ]
 
     return (
-        <div className="board">
+        <>
+        {view === 'backtest' ? <>
+            <h1 className="title">Holiday Sales Inspect</h1>
+            <p className="description">snapshot: 2022-12-01 - 2026-10-22 · index 1.00 = a normal day of that weekday</p>
+        </> : <header className="workspace-mast">
+            <div>
+                <p className="workspace-kicker"><span className="workspace-brand-mark" aria-hidden="true">▥</span> Retail intelligence</p>
+                <h1>Holiday Sales Inspect</h1>
+            </div>
+            <div className="workspace-dataset">
+                <span>Sales snapshot</span><strong>01 Dec 2022 – 22 Oct 2026</strong>
+                <small>Index 1.00 = a normal day of that weekday</small>
+            </div>
+        </header>}
+        <div className={view === 'backtest' ? 'board' : 'board workspace-ui'}>
             <header className="board-head">
                 {/* 节日/年份的说明行已移除：备货区有自己的参数副标题，
                     营收区的口径在控制条里也能看出来，这两行只剩重复信息 */}
@@ -266,6 +280,10 @@ export default function RetailBoard() {
                 否则每次切回来都要重算一遍 forecast（2–5 s） */}
             {view === 'revenue' && (
                 <>
+                    <header className="workspace-section-heading">
+                        <div><p className="workspace-kicker">Sales performance</p><h2>{holiday}</h2></div>
+                        <span className="workspace-scope">{summaryCategory ?? 'All categories'}{yr != null && ` · ${yr}`}</span>
+                    </header>
                     {/* 控制条吸顶：页面很长，滚到分类或商品表时还得能换节日/年份 */}
                     <div className="board-controls">
                         <label className="board-select">
@@ -364,8 +382,8 @@ export default function RetailBoard() {
                                 <h3 className="board-panel-title">{p.title}</h3>
                                 {/* 没有可用年份时不渲染面板，免得三个空图各写一句"没有数据" */}
                                 {yr == null ? (
-                                    <p className="board-phase-loading">
-                                        {trendLoading ? 'loading…' : 'No daily sales in the snapshot for this holiday.'}
+                                    <p className={trendError ? 'board-phase-error' : 'board-phase-loading'} role="status">
+                                        {trendError ?? (trendLoading ? 'Loading daily sales…' : 'No daily sales in the snapshot for this holiday.')}
                                     </p>
                                 ) : p.id === 'phase' ? (
                                     <BoardPhasePanel
@@ -413,5 +431,6 @@ export default function RetailBoard() {
             )}
             {view === 'backtest' && <BacktestPanel />}
         </div>
+        </>
     )
 }

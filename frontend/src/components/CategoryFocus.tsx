@@ -55,22 +55,19 @@ export default function CategoryFocus({ holiday, yr, row, storeTotal, onClose }:
         <section className="board-focus" aria-label={`${row.biz_group} in ${holiday} ${yr}`}>
             <header className="board-focus-head">
                 <div>
+                    <p className="workspace-kicker">Category detail</p>
                     <h3 className="board-focus-title">
                         {row.biz_group}
                         <span className="board-focus-sep">·</span>
                         <span className="board-focus-holiday">{holiday} {yr}</span>
                     </h3>
-                    <p className="board-focus-stats">
-                        <b>{money(row.sales_day)}</b>/day during
-                        <span className="board-focus-sep">·</span>
-                        <b>{money(row.expect_day)}</b> on a normal weekday
-                        <span className="board-focus-sep">·</span>
-                        weekday-matched index <b>{row.idx.toFixed(2)}</b>
-                        <span className="board-focus-sep">·</span>
-                        <b>{money(total)}</b> over {row.days} {row.days === 1 ? 'day' : 'days'}
-                        <span className="board-focus-sep">·</span>
-                        {shareText}% of the store
-                    </p>
+                    <dl className="workspace-focus-metrics">
+                        <div><dt>Holiday / day</dt><dd>{money(row.sales_day)}</dd></div>
+                        <div><dt>Normal weekday</dt><dd>{money(row.expect_day)}</dd></div>
+                        <div><dt>Weekday index</dt><dd>{row.idx.toFixed(2)}</dd></div>
+                        <div><dt>Total · {row.days} {row.days === 1 ? 'day' : 'days'}</dt><dd>{money(total)}</dd></div>
+                        <div><dt>Store share</dt><dd>{shareText}%</dd></div>
+                    </dl>
                 </div>
                 <button type="button" className="board-focus-close" onClick={onClose} aria-label="Close the category view">
                     ×
