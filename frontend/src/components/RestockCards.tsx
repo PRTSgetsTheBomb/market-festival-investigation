@@ -221,9 +221,15 @@ export default function RestockCards({ rows, historyYears, groups, sortLabel, on
                                             <span className="sku-money-value">{num(r.order_qty)}</span>
                                             <span className="sku-money-label">units</span>
                                         </div>
+                                        <div className="sku-money-cell sku-money-cell--unit">
+                                            <span className="sku-money-value">
+                                                {r.unit_price == null ? '—' : `$${r.unit_price.toFixed(2)}`}
+                                            </span>
+                                            <span className="sku-money-label">unit cost</span>
+                                        </div>
                                         <div className="sku-money-cell sku-money-cell--cost">
                                             <span className="sku-money-value">{money(r.cost)}</span>
-                                            <span className="sku-money-label">cost</span>
+                                            <span className="sku-money-label">total cost</span>
                                         </div>
                                         <div className="sku-money-cell sku-money-cell--rev">
                                             <span className="sku-money-value">{money(r.revenue)}</span>

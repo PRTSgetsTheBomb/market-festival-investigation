@@ -761,7 +761,7 @@ export default function RestockPlan() {
                                         {renderSortTh('biz_group', 'category', 'text')}
                                         {renderSortTh('order_qty', 'suggested', 'num')}
                                         {renderSortTh('unit_price', 'unit cost', 'num')}
-                                        {renderSortTh('cost', 'cost', 'num')}
+                                        {renderSortTh('cost', 'total cost', 'num')}
                                         {renderSortTh('gross_profit', 'profit', 'num')}
                                         <th className="num">leftover</th>
                                         <th>flags</th>
