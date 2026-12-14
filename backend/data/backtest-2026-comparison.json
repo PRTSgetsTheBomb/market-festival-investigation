@@ -1,0 +1,666 @@
+{
+  "archiveSha256": "c010738ecde83be2a908206b74135f1362f11812ad03a028836b53bb0077c12a",
+  "target": 2026,
+  "historyYears": [
+    2023,
+    2024,
+    2025
+  ],
+  "snapshot": {
+    "firstDay": "2022-12-01",
+    "lastDay": "2026-10-22"
+  },
+  "recentDays": 56,
+  "distinctSkus": 2411,
+  "overlappingDates": 96,
+  "avoidance": {
+    "days": 28,
+    "maxBackshift": 56,
+    "majorHolidays": [
+      "Lunar New Year",
+      "Zhongqiu",
+      "Christmas & New Year"
+    ],
+    "calendarEvents": [
+      "AFL Grand Final",
+      "Anzac Day",
+      "Australia Day",
+      "Chongyang",
+      "Christmas & New Year",
+      "Duanwu",
+      "Easter",
+      "Fathers Day",
+      "Kings Birthday",
+      "Labour Day",
+      "Lunar New Year",
+      "Melbourne Cup",
+      "Mothers Day",
+      "Qixi",
+      "Valentines Day",
+      "Yuanxiao",
+      "Zhongqiu"
+    ]
+  },
+  "rows": [
+    {
+      "holiday": "Australia Day",
+      "skus": 444,
+      "actual": 62553.76999999999,
+      "cutoff": "2026-01-12",
+      "targetEnd": "2026-02-09",
+      "recentStart": "2025-11-17",
+      "recentEnd": "2026-01-11",
+      "observedDays": 47,
+      "old": {
+        "forecast": 66989.88500000001,
+        "net": 4436.11500000002,
+        "error": 48.23622141399312,
+        "totalError": 7.091682883381802,
+        "over": 17304.845,
+        "under": 12868.73
+      },
+      "recent": {
+        "forecast": 59654.78571428569,
+        "net": -2898.984285714301,
+        "error": 24.592700693453693,
+        "totalError": 4.634387800630245,
+        "over": 6242.338571428568,
+        "under": 9141.322857142857
+      },
+      "avoidance": {
+        "majorOnly": {
+          "selection": {
+            "blockingHolidays": [
+              "Christmas & New Year"
+            ],
+            "fallbackBlockingHolidays": [
+              "Christmas & New Year",
+              "Lunar New Year"
+            ],
+            "fallbackCovered": true,
+            "source": "current",
+            "start": "2025-10-29",
+            "end": "2025-11-25",
+            "backshift": 47
+          },
+          "metrics": {
+            "forecast": 61401.532499999994,
+            "net": -1152.2374999999956,
+            "error": 33.10828028430581,
+            "totalError": 1.8419952946081362,
+            "over": 9779.12,
+            "under": 10931.357500000002
+          }
+        },
+        "allEvents": {
+          "selection": {
+            "blockingHolidays": [
+              "Christmas & New Year"
+            ],
+            "fallbackBlockingHolidays": [
+              "Christmas & New Year",
+              "Lunar New Year"
+            ],
+            "fallbackCovered": true,
+            "source": "unavailable",
+            "start": null,
+            "end": null,
+            "backshift": null
+          },
+          "metrics": null
+        }
+      }
+    },
+    {
+      "holiday": "Lunar New Year",
+      "skus": 514,
+      "actual": 140280.59999999998,
+      "cutoff": "2026-01-20",
+      "targetEnd": "2026-03-10",
+      "recentStart": "2025-11-25",
+      "recentEnd": "2026-01-19",
+      "observedDays": 47,
+      "old": {
+        "forecast": 159044.07499999998,
+        "net": 18763.475000000006,
+        "error": 47.57229795139172,
+        "totalError": 13.375673471599072,
+        "over": 42749.09,
+        "under": 23985.615
+      },
+      "recent": {
+        "forecast": 128537.26047619052,
+        "net": -11743.339523809453,
+        "error": 21.603479705947187,
+        "totalError": 8.37132114049231,
+        "over": 9281.075714285713,
+        "under": 21024.415238095236
+      },
+      "avoidance": {
+        "majorOnly": {
+          "selection": {
+            "blockingHolidays": [
+              "Christmas & New Year"
+            ],
+            "fallbackBlockingHolidays": [
+              "Christmas & New Year"
+            ],
+            "fallbackCovered": true,
+            "source": "current",
+            "start": "2025-10-29",
+            "end": "2025-11-25",
+            "backshift": 55
+          },
+          "metrics": {
+            "forecast": 132911.825,
+            "net": -7368.774999999965,
+            "error": 31.401095375982145,
+            "totalError": 5.252882437058272,
+            "over": 18340.435,
+            "under": 25709.21
+          }
+        },
+        "allEvents": {
+          "selection": {
+            "blockingHolidays": [
+              "Australia Day",
+              "Christmas & New Year"
+            ],
+            "fallbackBlockingHolidays": [
+              "Christmas & New Year"
+            ],
+            "fallbackCovered": true,
+            "source": "unavailable",
+            "start": null,
+            "end": null,
+            "backshift": null
+          },
+          "metrics": null
+        }
+      }
+    },
+    {
+      "holiday": "Yuanxiao",
+      "skus": 483,
+      "actual": 90090.72,
+      "cutoff": "2026-02-17",
+      "targetEnd": "2026-03-17",
+      "recentStart": "2025-12-23",
+      "recentEnd": "2026-02-16",
+      "observedDays": 45,
+      "old": {
+        "forecast": 104317.5,
+        "net": 14226.779999999999,
+        "error": 49.43075158018495,
+        "totalError": 15.791615385025228,
+        "over": 29379.65,
+        "under": 15152.869999999999
+      },
+      "recent": {
+        "forecast": 79604.49333333332,
+        "net": -10486.226666666684,
+        "error": 23.797680720902118,
+        "totalError": 11.63963021570555,
+        "over": 5476.63761904762,
+        "under": 15962.864285714288
+      },
+      "avoidance": {
+        "majorOnly": {
+          "selection": {
+            "blockingHolidays": [
+              "Christmas & New Year",
+              "Lunar New Year"
+            ],
+            "fallbackBlockingHolidays": [
+              "Christmas & New Year",
+              "Lunar New Year"
+            ],
+            "fallbackCovered": true,
+            "source": "unavailable",
+            "start": null,
+            "end": null,
+            "backshift": null
+          },
+          "metrics": null
+        },
+        "allEvents": {
+          "selection": {
+            "blockingHolidays": [
+              "Australia Day",
+              "Christmas & New Year",
+              "Lunar New Year",
+              "Valentines Day"
+            ],
+            "fallbackBlockingHolidays": [
+              "Australia Day",
+              "Christmas & New Year",
+              "Lunar New Year"
+            ],
+            "fallbackCovered": true,
+            "source": "unavailable",
+            "start": null,
+            "end": null,
+            "backshift": null
+          },
+          "metrics": null
+        }
+      }
+    },
+    {
+      "holiday": "Easter",
+      "skus": 1263,
+      "actual": 125154.73,
+      "cutoff": "2026-03-20",
+      "targetEnd": "2026-04-20",
+      "recentStart": "2026-01-23",
+      "recentEnd": "2026-03-19",
+      "observedDays": 51,
+      "old": {
+        "forecast": 168926.83499999996,
+        "net": 43772.10499999997,
+        "error": 51.767452176997224,
+        "totalError": 34.97439129947383,
+        "over": 54280.76,
+        "under": 10508.655
+      },
+      "recent": {
+        "forecast": 112232.09583333334,
+        "net": -12922.634166666656,
+        "error": 31.78113556296426,
+        "totalError": 10.325326231510912,
+        "over": 13426.4801190476,
+        "under": 26349.114285714295
+      },
+      "avoidance": {
+        "majorOnly": {
+          "selection": {
+            "blockingHolidays": [
+              "Lunar New Year"
+            ],
+            "fallbackBlockingHolidays": [],
+            "fallbackCovered": true,
+            "source": "prior_year",
+            "start": "2025-03-07",
+            "end": "2025-04-03",
+            "backshift": null
+          },
+          "metrics": {
+            "forecast": 131912.03249999997,
+            "net": 6757.302499999976,
+            "error": 41.671451410585924,
+            "totalError": 5.399158705388104,
+            "over": 29455.5475,
+            "under": 22698.245
+          }
+        },
+        "allEvents": {
+          "selection": {
+            "blockingHolidays": [
+              "Labour Day",
+              "Lunar New Year",
+              "Valentines Day",
+              "Yuanxiao"
+            ],
+            "fallbackBlockingHolidays": [
+              "Labour Day"
+            ],
+            "fallbackCovered": true,
+            "source": "unavailable",
+            "start": null,
+            "end": null,
+            "backshift": null
+          },
+          "metrics": null
+        }
+      }
+    },
+    {
+      "holiday": "Anzac Day",
+      "skus": 533,
+      "actual": 64680.979999999996,
+      "cutoff": "2026-04-11",
+      "targetEnd": "2026-05-09",
+      "recentStart": "2026-02-14",
+      "recentEnd": "2026-04-10",
+      "observedDays": 48,
+      "old": {
+        "forecast": 90693.10500000001,
+        "net": 26012.125000000015,
+        "error": 51.46442586367739,
+        "totalError": 40.21603414172144,
+        "over": 29649.91,
+        "under": 3637.785
+      },
+      "recent": {
+        "forecast": 63287.67404761907,
+        "net": -1393.305952380928,
+        "error": 28.255261070417863,
+        "totalError": 2.154120040204907,
+        "over": 8441.236904761903,
+        "under": 9834.54285714286
+      },
+      "avoidance": {
+        "majorOnly": {
+          "selection": {
+            "blockingHolidays": [],
+            "fallbackBlockingHolidays": [],
+            "fallbackCovered": true,
+            "source": "current",
+            "start": "2026-03-14",
+            "end": "2026-04-10",
+            "backshift": 0
+          },
+          "metrics": {
+            "forecast": 65896.5475,
+            "net": 1215.5675000000047,
+            "error": 27.901699232139034,
+            "totalError": 1.8793275859456748,
+            "over": 9631.33,
+            "under": 8415.7625
+          }
+        },
+        "allEvents": {
+          "selection": {
+            "blockingHolidays": [
+              "Easter",
+              "Labour Day",
+              "Yuanxiao"
+            ],
+            "fallbackBlockingHolidays": [
+              "Easter",
+              "Labour Day"
+            ],
+            "fallbackCovered": true,
+            "source": "unavailable",
+            "start": null,
+            "end": null,
+            "backshift": null
+          },
+          "metrics": null
+        }
+      }
+    },
+    {
+      "holiday": "Mothers Day",
+      "skus": 549,
+      "actual": 86727.34,
+      "cutoff": "2026-04-26",
+      "targetEnd": "2026-05-24",
+      "recentStart": "2026-03-01",
+      "recentEnd": "2026-04-25",
+      "observedDays": 49,
+      "old": {
+        "forecast": 111883.5,
+        "net": 25156.160000000003,
+        "error": 38.211641219481656,
+        "totalError": 29.006032007899705,
+        "over": 29148.05,
+        "under": 3991.89
+      },
+      "recent": {
+        "forecast": 87689.2942857143,
+        "net": 961.9542857143097,
+        "error": 26.946080176595505,
+        "totalError": 1.1091707479029216,
+        "over": 12165.78642857143,
+        "under": 11203.832142857153
+      },
+      "avoidance": {
+        "majorOnly": {
+          "selection": {
+            "blockingHolidays": [],
+            "fallbackBlockingHolidays": [],
+            "fallbackCovered": true,
+            "source": "current",
+            "start": "2026-03-29",
+            "end": "2026-04-25",
+            "backshift": 0
+          },
+          "metrics": {
+            "forecast": 84649.6625,
+            "net": -2077.6774999999907,
+            "error": 30.198836376164664,
+            "totalError": 2.3956430578869257,
+            "over": 12056.485000000002,
+            "under": 14134.1625
+          }
+        },
+        "allEvents": {
+          "selection": {
+            "blockingHolidays": [
+              "Anzac Day",
+              "Easter"
+            ],
+            "fallbackBlockingHolidays": [
+              "Anzac Day",
+              "Easter"
+            ],
+            "fallbackCovered": true,
+            "source": "unavailable",
+            "start": null,
+            "end": null,
+            "backshift": null
+          },
+          "metrics": null
+        }
+      }
+    },
+    {
+      "holiday": "Duanwu",
+      "skus": 393,
+      "actual": 41437.22,
+      "cutoff": "2026-06-05",
+      "targetEnd": "2026-07-03",
+      "recentStart": "2026-04-10",
+      "recentEnd": "2026-06-04",
+      "observedDays": 54,
+      "old": {
+        "forecast": 56798.54,
+        "net": 15361.32,
+        "error": 56.02552487835815,
+        "totalError": 37.07130932046117,
+        "over": 19288.37,
+        "under": 3927.05
+      },
+      "recent": {
+        "forecast": 41023.06339285715,
+        "net": -414.1566071428533,
+        "error": 28.0335550812944,
+        "totalError": 0.9994797120628587,
+        "over": 5601.084642857139,
+        "under": 6015.241249999997
+      },
+      "avoidance": {
+        "majorOnly": {
+          "selection": {
+            "blockingHolidays": [],
+            "fallbackBlockingHolidays": [],
+            "fallbackCovered": true,
+            "source": "current",
+            "start": "2026-05-08",
+            "end": "2026-06-04",
+            "backshift": 0
+          },
+          "metrics": {
+            "forecast": 43764.8625,
+            "net": 2327.6425000000017,
+            "error": 32.86480729160885,
+            "totalError": 5.617274759262329,
+            "over": 7972.952499999999,
+            "under": 5645.3099999999995
+          }
+        },
+        "allEvents": {
+          "selection": {
+            "blockingHolidays": [
+              "Anzac Day",
+              "Kings Birthday",
+              "Mothers Day"
+            ],
+            "fallbackBlockingHolidays": [
+              "Anzac Day",
+              "Easter",
+              "Mothers Day"
+            ],
+            "fallbackCovered": true,
+            "source": "unavailable",
+            "start": null,
+            "end": null,
+            "backshift": null
+          },
+          "metrics": null
+        }
+      }
+    },
+    {
+      "holiday": "AFL Grand Final",
+      "skus": 513,
+      "actual": 73898.86,
+      "cutoff": "2026-09-11",
+      "targetEnd": "2026-10-09",
+      "recentStart": "2026-07-17",
+      "recentEnd": "2026-09-10",
+      "observedDays": 54,
+      "old": {
+        "forecast": 105092.285,
+        "net": 31193.425000000003,
+        "error": 51.42270800929811,
+        "totalError": 42.21096915432796,
+        "over": 34597.11,
+        "under": 3403.685
+      },
+      "recent": {
+        "forecast": 71546.96839285718,
+        "net": -2351.891607142825,
+        "error": 28.138296285722713,
+        "totalError": 3.182581716609464,
+        "over": 9220.994285714283,
+        "under": 11572.885892857144
+      },
+      "avoidance": {
+        "majorOnly": {
+          "selection": {
+            "blockingHolidays": [
+              "Zhongqiu"
+            ],
+            "fallbackBlockingHolidays": [
+              "Zhongqiu"
+            ],
+            "fallbackCovered": true,
+            "source": "current",
+            "start": "2026-07-31",
+            "end": "2026-08-27",
+            "backshift": 14
+          },
+          "metrics": {
+            "forecast": 73249.6675,
+            "net": -649.1925000000047,
+            "error": 30.649583092350817,
+            "totalError": 0.8784878413550692,
+            "over": 11000.25,
+            "under": 11649.442500000001
+          }
+        },
+        "allEvents": {
+          "selection": {
+            "blockingHolidays": [
+              "Fathers Day",
+              "Qixi",
+              "Zhongqiu"
+            ],
+            "fallbackBlockingHolidays": [
+              "Fathers Day",
+              "Qixi",
+              "Zhongqiu"
+            ],
+            "fallbackCovered": true,
+            "source": "current",
+            "start": "2026-07-08",
+            "end": "2026-08-04",
+            "backshift": 37
+          },
+          "metrics": {
+            "forecast": 69354.62,
+            "net": -4544.240000000005,
+            "error": 33.65098595566969,
+            "totalError": 6.1492694203943135,
+            "over": 10161.7275,
+            "under": 14705.967500000002
+          }
+        }
+      }
+    },
+    {
+      "holiday": "Zhongqiu",
+      "skus": 429,
+      "actual": 108338.78000000001,
+      "cutoff": "2026-08-28",
+      "targetEnd": "2026-10-16",
+      "recentStart": "2026-07-03",
+      "recentEnd": "2026-08-27",
+      "observedDays": 55,
+      "old": {
+        "forecast": 144112.675,
+        "net": 35773.894999999975,
+        "error": 45.55718183276569,
+        "totalError": 33.02039675912907,
+        "over": 42564.995,
+        "under": 6791.100000000001
+      },
+      "recent": {
+        "forecast": 108697.35,
+        "net": 358.56999999999243,
+        "error": 22.230818456696664,
+        "totalError": 0.3309710521015581,
+        "over": 12221.58375,
+        "under": 11863.013749999996
+      },
+      "avoidance": {
+        "majorOnly": {
+          "selection": {
+            "blockingHolidays": [],
+            "fallbackBlockingHolidays": [],
+            "fallbackCovered": true,
+            "source": "current",
+            "start": "2026-07-31",
+            "end": "2026-08-27",
+            "backshift": 0
+          },
+          "metrics": {
+            "forecast": 111582.24250000001,
+            "net": 3243.462499999994,
+            "error": 23.65887127397964,
+            "totalError": 2.993814864815714,
+            "over": 14437.597500000002,
+            "under": 11194.134999999998
+          }
+        },
+        "allEvents": {
+          "selection": {
+            "blockingHolidays": [
+              "Fathers Day",
+              "Qixi"
+            ],
+            "fallbackBlockingHolidays": [
+              "Fathers Day",
+              "Qixi"
+            ],
+            "fallbackCovered": true,
+            "source": "current",
+            "start": "2026-07-08",
+            "end": "2026-08-04",
+            "backshift": 23
+          },
+          "metrics": {
+            "forecast": 107420.555,
+            "net": -918.2250000000204,
+            "error": 26.02087175063259,
+            "totalError": 0.8475496955014818,
+            "over": 13636.235,
+            "under": 14554.459999999995
+          }
+        }
+      }
+    }
+  ]
+}

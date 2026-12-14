@@ -5,7 +5,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "restock:compile": "tsc --target ES2020 --module commonjs --moduleResolution node --esModuleInterop --strict --skipLibCheck --outDir dist/restock-backtest scripts/restock-backtest.ts scripts/restock-backtest.test.ts",
+    "restock:backtest": "npm run restock:compile && node dist/restock-backtest/scripts/restock-backtest.js",
+    "restock:test": "npm run restock:compile && node --test dist/restock-backtest/scripts/restock-backtest.test.js"
   },
   "dependencies": {
     "lunar-typescript": "^1.8.7",

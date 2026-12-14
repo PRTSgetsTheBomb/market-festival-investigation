@@ -101,6 +101,19 @@ bash backend/scripts/smoke.sh            # 默认 http://localhost:3000
 bash backend/scripts/smoke.sh http://localhost:3001
 ```
 
+### 离线逐 SKU 回测（2026）
+
+```bash
+npm --prefix backend run restock:test
+npm --prefix backend run restock:backtest
+# 同时刷新 Backtest 2026 页面中的新旧对照表（仅保存逐节日汇总）：
+npm --prefix backend run restock:backtest -- --comparison-out data/backtest-2026-comparison.json
+```
+
+需要已连通的只读分析库和 `backend/.env.local`。脚本从 2023–2025 取三个完整窗口，对比 2026 的九个完整窗口；默认增长 0、最低进货金额 100（澳元）。固定下单截点为窗口首日，近期基线只用此前 56 天、剔除节日当天并按星期对齐。它不修改推荐接口、存档或数据库。
+
+结果默认落在 `out/restock-backtest-2026-<UTC 时间>/`：`summary.json` 是存档对账、生产函数逐行一致性和模型汇总；`breakdown.jsonl` 是分层误差；`sku-detail.jsonl` 是逐 SKU 阶段明细。使用 `--comparison-out` 时，仅在对账通过后另写 `backend/data/backtest-2026-comparison.json`。新表用旧表相同的正销量 SKU，以未逐件取整的旧 P75 和近期基线进行全精度对照；旧表数据不改。旧存档变更后如果指纹不匹配，接口仍返回旧表，但不展示过期的对照结果。页面另列连续 28 天的避让试验：只避春节、中秋、圣诞—元旦，或避开 `c_event` 全部事件的完整前后窗口。两组最多整体前移 56 天；无可用区间则尝试上年同节日窗口前 28 天，上年也冲突或缺数据则不计分。配对均值只用两组都能算的节日，不修改评分窗口或生产策略。存档是统一分位、不按件取整的正销量样本，且包含少数手工价占位行，不能当作生产算法；生产候选集先固定，再比较现行、最近一年、P50、近期基线。全量观察并集用于覆盖诊断，不是当时的在售清单。各窗口合计未去重，实际为 POS 净销量，商品分类和进价来自快照而非下单日版本。对账失败时进程退出码非零。
+
 ## 数据校验
 
 1. Workbench 里跑 `queries/01-extract.sql` 的 Q1，Result Grid 右上角导出 → `data/daily_store.csv`（约 1,391 行）

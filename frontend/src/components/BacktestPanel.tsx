@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import BacktestComparison, { type Comparison } from './BacktestComparison'
 import '../styles/BacktestPanel.css'
 
 interface Metric {
@@ -26,6 +27,7 @@ interface Result {
     generated_at: string
     basis: string
     rows: Row[]
+    comparison?: Comparison | null
 }
 
 /** 临时页面：把 2023–2025 当历史、2026 当实际，比较两种分位口径的偏差 */
@@ -52,7 +54,6 @@ export default function BacktestPanel() {
     if (!data) return <p className="bt-msg">Loading backtest…</p>
 
     const ok = data.rows.filter((r) => r.status === 'ok' && r.p75 && r.p50)
-    const better = ok.filter((r) => (r.p50!.err ?? 0) < (r.p75!.err ?? 0)).length
     const avg = (k: 'p75' | 'p50') =>
         ok.length === 0 ? 0 : Math.round(ok.reduce((s, r) => s + r[k]!.err, 0) / ok.length)
 
@@ -77,7 +78,7 @@ export default function BacktestPanel() {
                 </div>
                 <div className="bt-card">
                     <span className="bt-card-value">{avg('p75')}%</span>
-                    <span className="bt-card-label">average error · current algorithm</span>
+                    <span className="bt-card-label">average error · archived P75</span>
                 </div>
             </div>
 
@@ -145,12 +146,14 @@ export default function BacktestPanel() {
                 </table>
             </div>
 
+            <BacktestComparison comparison={data.comparison} archiveRows={data.rows} />
+
             <section className="bt-legend" aria-label="What each number means">
                 <h3 className="bt-formula-title">What each column means</h3>
                 <dl className="bt-legend-list">
-                    <div><dt>SKUs</dt><dd>Products compared: passed the holiday screen and sold at least one unit in the 2026 window.</dd></div>
+                    <div><dt>SKUs</dt><dd>Products compared: passed the historical holiday screen and had positive net sales in the 2026 window.</dd></div>
                     <div><dt>Actual sold</dt><dd>Units sold inside the 2026 window (lead days + holiday + trail days), not money.</dd></div>
-                    <div><dt>Recommended</dt><dd>Units the current algorithm would have ordered, built only from the 2023–2025 windows.</dd></div>
+                    <div><dt>Recommended</dt><dd>Archived forecast units: uniform P75 of the 2023–2025 windows, not the live purchase recommendation.</dd></div>
                     <div><dt>Difference</dt><dd>Recommended − actual. Positive means over-ordered, negative means short.</dd></div>
                     <div><dt>Error</dt><dd>Σ |recommended − actual| ÷ Σ actual. Every miss counts, so over- and under-orders do not cancel.</dd></div>
                     <div><dt>Total error</dt><dd>|Σ recommended − Σ actual| ÷ Σ actual. Only the net gap of the whole holiday, where over- and under-orders cancel. Compare it with Error to see how much of the gap is hidden by cancellations.</dd></div>
@@ -240,10 +243,8 @@ export default function BacktestPanel() {
             </section>
 
             <p className="bt-foot">
-                Recommended = what the current algorithm (P75 shelf-stable, P50 fresh, P90 gift) would have ordered for
-                2026, using 2023–2025 as history. Difference = recommended − actual in units. Error is the total
-                absolute gap between plan and actual, as a share of actual units. Only SKUs that sold in the 2026 window
-                are compared.
+                The original table uses the archived uniform P75 forecast, based on the 2023–2025 windows. Difference = forecast − actual in units.
+                Error is the absolute gap summed across SKUs as a share of actual units. Only SKUs with positive net sales in the 2026 window are compared.
             </p>
         </section>
     )

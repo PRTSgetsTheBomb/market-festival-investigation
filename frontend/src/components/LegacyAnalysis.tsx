@@ -18,10 +18,10 @@ import YearFallback from './YearFallback'
 /**
  * 旧的分析区（筛选条 + 四张图 + Restock），已被 Board 取代，默认不挂载。
  *
- * 这里单独成组件不是为了好看：以前它只是被 App 里的 SHOW_LEGACY 关掉「渲染」，
- * 但 5 个 useApiData 是顶层 hook，照样会执行 —— 首屏白跑 5 个请求，其中
+ * 单独成组件的原因：之前是被 App 里的 SHOW_LEGACY 关掉「渲染」，
+ * 但 5 个 useApiData 是顶层 hook，照样会执行，导致首屏白跑 5 个请求，其中
  * comparison / top-products 与 RetailBoard 内部的请求完全重复。
- * 改成组件后，hook 随挂载才执行：不挂载 = 零请求，代码又不用删。
+ * 改成组件后，hook 随挂载执行：不挂载 = 零请求
  */
 
 // 数据快照截止 2026-10-22，这两个节日在 2026 年的窗口在截止日之后
