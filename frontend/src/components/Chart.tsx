@@ -8,13 +8,17 @@ interface Props {
     label: string
     /** 点击某个数据点时回调，参数是数据点的名字 */
     onClick?: (name: string) => void
+    /** 需要拿到原始点击参数（dataIndex 等）时用这个，优先级高于 onClick */
+    onClickParams?: (params: unknown) => void
 }
 
-export default function Chart({ option, height = 360, label, onClick }: Props) {
+export default function Chart({ option, height = 360, label, onClick, onClickParams }: Props) {
     const box = useRef<HTMLDivElement>(null)
     const inst = useRef<echarts.ECharts | null>(null)
     const clickRef = useRef(onClick)
     clickRef.current = onClick
+    const paramsRef = useRef(onClickParams)
+    paramsRef.current = onClickParams
 
 
     // 挂载一次：创建实例，卸载时释放资源
@@ -34,6 +38,11 @@ export default function Chart({ option, height = 360, label, onClick }: Props) {
         // 折线图「一条线 = 一个系列」，系列名才是要看的（年份）；柱状图的系列没有名字，
         // 退回类目名（品类）。
         const handler = (p: any) => {
+            // 有原始参数回调时优先用它：类目轴上的名字是富文本，拿不到真实值
+            if (paramsRef.current) {
+                paramsRef.current(p)
+                return
+            }
             const pick = p.seriesName || p.name
             if (pick != null && pick !== '') clickRef.current?.(String(pick))
         }

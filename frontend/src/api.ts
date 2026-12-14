@@ -80,6 +80,10 @@ export interface ForecastRow {
     cost: number | null
     retail_price: number | null
     revenue: number | null
+    sold_qty: number
+    leftover_qty: number
+    leftover_cost: number | null
+    sell_through: number
     gross_profit: number | null
     margin: number | null
     price_check: 'ok' | 'fixed' | 'unverified'
@@ -89,6 +93,8 @@ export interface ForecastRow {
     confidence: 'high' | 'low'
     /** base_qty 的来源：分位 or 最近一年 */
     method: 'quantile' | 'last_year'
+    /** 历史窗口销量最高 / 最低 ≥ 2 倍 */
+    volatile: boolean
     outlier: boolean
     actual_qty: number | null
 }
@@ -129,7 +135,7 @@ export interface ForecastMeta {
         estimated?: boolean
     }
     history_years?: number[]
-    params?: { growth: number; min_amount: number; limit: number }
+    params?: { growth: number; min_amount: number; limit: number; sell_through?: number }
     totals?: {
         skus: number
         groups: number
@@ -137,6 +143,10 @@ export interface ForecastMeta {
         packs: number
         cost: number
         revenue: number
+        revenue_if_sold_out: number
+        leftover_qty: number
+        leftover_cost: number
+        sell_through: number
         gross_profit: number
         margin_pct: number | null
         profit_known_skus: number
@@ -150,7 +160,12 @@ export interface ForecastMeta {
     groups?: ForecastGroup[]
     backtest?: ForecastBacktest | null
     insights?: ForecastInsight[]
-    excluded?: { not_significant: number; not_sold_last_year: number; below_min_amount: number }
+    excluded?: {
+        not_significant: number
+        not_sold_last_year: number
+        no_purchase_price: number
+        below_min_amount: number
+    }
 }
 
 export interface ForecastInsight {
@@ -289,6 +304,8 @@ export const api = {
         targetYr: number,
         growth: number,
         minAmount: number,
+        /** 预计卖出百分比 1–100，默认 70 */
+        sellThrough = 70,
         limit = 100,
         sort = 'order_qty',
         dir: 'asc' | 'desc' = 'desc',
@@ -307,6 +324,7 @@ export const api = {
             target_yr: targetYr,
             growth,
             min_amount: minAmount,
+            sell_through: sellThrough,
             limit,
             sort,
             dir,

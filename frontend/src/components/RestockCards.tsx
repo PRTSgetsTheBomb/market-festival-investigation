@@ -79,11 +79,7 @@ function Thumb({ row, size = 'md' }: { row: ForecastRow; size?: 'sm' | 'md' }) {
 function Flags({ row, historyYears }: { row: ForecastRow; historyYears: number }) {
     return (
         <>
-            {row.pack_source === 'none' && (
-                <span className="sku-chip sku-chip--warn" title="No reliable pack size from the supplier quote, so this line is ordered per unit.">
-                    per unit
-                </span>
-            )}
+            {/* 「per unit」chip 已删：现在所有商品都按件下单，每张卡都挂一个等于没有信息 */}
             {/* 两年历史时每个 SKU 都"样本不足"，只有真的比同批次更少才值得标出来 */}
             {row.confidence === 'low' && row.hist.length < historyYears && (
                 <span className="sku-chip" title="Fewer past years than the rest of this list, so the forecast is weaker.">
@@ -93,6 +89,14 @@ function Flags({ row, historyYears }: { row: ForecastRow; historyYears: number }
             {row.outlier && (
                 <span className="sku-chip" title="One past year is far above the others; the median ignores it.">
                     outlier
+                </span>
+            )}
+            {row.volatile && (
+                <span
+                    className="sku-chip sku-chip--warn"
+                    title="Past windows swing by 2x or more, so the quantile is a weak guide. Check the shelf and the supplier before ordering."
+                >
+                    volatile
                 </span>
             )}
             {row.method === 'last_year' && (
@@ -200,7 +204,7 @@ export default function RestockCards({ rows, historyYears, groups, sortLabel, on
 
                         <div className="sku-grid">
                             {list.map((r) => (
-                                <article key={r.product_code} className="sku-card">
+                                <article key={r.product_code} id={`sku-card-${r.product_code}`} className="sku-card">
                                     <div className="sku-card-head">
                                         <Thumb row={r} />
                                         <div className="sku-card-title">
@@ -213,7 +217,11 @@ export default function RestockCards({ rows, historyYears, groups, sortLabel, on
                                     </div>
 
                                     <div className="sku-money">
-                                        <div className="sku-money-cell">
+                                        <div className="sku-money-cell sku-money-cell--units">
+                                            <span className="sku-money-value">{num(r.order_qty)}</span>
+                                            <span className="sku-money-label">units</span>
+                                        </div>
+                                        <div className="sku-money-cell sku-money-cell--cost">
                                             <span className="sku-money-value">{money(r.cost)}</span>
                                             <span className="sku-money-label">cost</span>
                                         </div>
@@ -225,10 +233,11 @@ export default function RestockCards({ rows, historyYears, groups, sortLabel, on
 
                                     <p className="sku-margin-text">{marginLabel(r)}</p>
 
-                                    <p className="sku-qty">
-                                        {num(r.order_qty)} units
-                                        {r.packs != null && ` · ≈ ${num(r.packs, r.packs < 10 ? 1 : 0)} cartons`}
-                                    </p>
+                                    {r.leftover_qty > 0 && (
+                                        <p className="sku-leftover">
+                                            leftover {num(r.leftover_qty)} units · {money(r.leftover_cost)} tied up
+                                        </p>
+                                    )}
 
                                     <p className="sku-card-hist">
                                         {r.hist.length === 0 ? (

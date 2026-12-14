@@ -1,0 +1,239 @@
+{
+  "generated_at": "2026-12-11",
+  "basis": "history 2023/2024/2025 (HISTORY_START relaxed for the test) vs actual 2026 window",
+  "rows": [
+    {
+      "holiday": "Australia Day",
+      "skus": 444,
+      "status": "ok",
+      "p75": {
+        "pred": 66990,
+        "actual": 62554,
+        "bias": 1.07,
+        "err": 48,
+        "w20": 94,
+        "over": 28,
+        "under": 21
+      },
+      "p50": {
+        "pred": 57359,
+        "actual": 62554,
+        "bias": 0.92,
+        "err": 44,
+        "w20": 126,
+        "over": 18,
+        "under": 26
+      }
+    },
+    {
+      "holiday": "Lunar New Year",
+      "skus": 514,
+      "status": "ok",
+      "p75": {
+        "pred": 159044,
+        "actual": 140281,
+        "bias": 1.13,
+        "err": 48,
+        "w20": 146,
+        "over": 30,
+        "under": 17
+      },
+      "p50": {
+        "pred": 138854,
+        "actual": 140281,
+        "bias": 0.99,
+        "err": 44,
+        "w20": 157,
+        "over": 21,
+        "under": 22
+      }
+    },
+    {
+      "holiday": "Yuanxiao",
+      "skus": 483,
+      "status": "ok",
+      "p75": {
+        "pred": 104318,
+        "actual": 90091,
+        "bias": 1.16,
+        "err": 49,
+        "w20": 131,
+        "over": 33,
+        "under": 17
+      },
+      "p50": {
+        "pred": 86229,
+        "actual": 90091,
+        "bias": 0.96,
+        "err": 44,
+        "w20": 121,
+        "over": 20,
+        "under": 24
+      }
+    },
+    {
+      "holiday": "Easter",
+      "skus": 1263,
+      "status": "ok",
+      "p75": {
+        "pred": 168927,
+        "actual": 125155,
+        "bias": 1.35,
+        "err": 52,
+        "w20": 266,
+        "over": 43,
+        "under": 8
+      },
+      "p50": {
+        "pred": 141849,
+        "actual": 125155,
+        "bias": 1.13,
+        "err": 42,
+        "w20": 323,
+        "over": 28,
+        "under": 15
+      }
+    },
+    {
+      "holiday": "Anzac Day",
+      "skus": 533,
+      "status": "ok",
+      "p75": {
+        "pred": 90693,
+        "actual": 64681,
+        "bias": 1.4,
+        "err": 51,
+        "w20": 145,
+        "over": 46,
+        "under": 6
+      },
+      "p50": {
+        "pred": 76872,
+        "actual": 64681,
+        "bias": 1.19,
+        "err": 42,
+        "w20": 143,
+        "over": 30,
+        "under": 12
+      }
+    },
+    {
+      "holiday": "Mothers Day",
+      "skus": 549,
+      "status": "ok",
+      "p75": {
+        "pred": 111884,
+        "actual": 86727,
+        "bias": 1.29,
+        "err": 38,
+        "w20": 122,
+        "over": 34,
+        "under": 5
+      },
+      "p50": {
+        "pred": 95866,
+        "actual": 86727,
+        "bias": 1.11,
+        "err": 36,
+        "w20": 138,
+        "over": 23,
+        "under": 13
+      }
+    },
+    {
+      "holiday": "Duanwu",
+      "skus": 393,
+      "status": "ok",
+      "p75": {
+        "pred": 56799,
+        "actual": 41437,
+        "bias": 1.37,
+        "err": 56,
+        "w20": 79,
+        "over": 47,
+        "under": 9
+      },
+      "p50": {
+        "pred": 45889,
+        "actual": 41437,
+        "bias": 1.11,
+        "err": 47,
+        "w20": 85,
+        "over": 29,
+        "under": 18
+      }
+    },
+    {
+      "holiday": "AFL Grand Final",
+      "skus": 513,
+      "status": "ok",
+      "p75": {
+        "pred": 105092,
+        "actual": 73899,
+        "bias": 1.42,
+        "err": 51,
+        "w20": 99,
+        "over": 47,
+        "under": 5
+      },
+      "p50": {
+        "pred": 93681,
+        "actual": 73899,
+        "bias": 1.27,
+        "err": 43,
+        "w20": 126,
+        "over": 35,
+        "under": 8
+      }
+    },
+    {
+      "holiday": "Zhongqiu",
+      "skus": 429,
+      "status": "ok",
+      "p75": {
+        "pred": 144113,
+        "actual": 108339,
+        "bias": 1.33,
+        "err": 46,
+        "w20": 89,
+        "over": 39,
+        "under": 6
+      },
+      "p50": {
+        "pred": 127623,
+        "actual": 108339,
+        "bias": 1.18,
+        "err": 38,
+        "w20": 104,
+        "over": 28,
+        "under": 10
+      }
+    },
+    {
+      "holiday": "Melbourne Cup",
+      "skus": 318,
+      "status": "partial",
+      "note": "2026 window ends after the snapshot, so the actual is only the first days",
+      "p75": {
+        "pred": 58297,
+        "actual": 4202,
+        "bias": 13.88,
+        "err": 1288,
+        "w20": 1
+      },
+      "p50": {
+        "pred": 50266,
+        "actual": 4202,
+        "bias": 11.96,
+        "err": 1098,
+        "w20": 0
+      }
+    },
+    {
+      "holiday": "Christmas & New Year",
+      "skus": 0,
+      "status": "no_data",
+      "note": "2026 window (2026-11-26 → 2027-01-22) is after the snapshot"
+    }
+  ]
+}

@@ -30,6 +30,16 @@ export const BIZ_GROUPS = [
   'Snacks Drinks Liquor',
 ] as const
 
+/** 卖出率：界面传 10–100 的百分数，内部转成 0.10–1.00；不传默认 70% */
+export function readSellThrough(raw: string | null): number {
+  if (raw == null || raw.trim() === '') return 0.7
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n <= 0 || n > 100) {
+    throw new HttpError(400, 'sell_through must be a percentage between 1 and 100')
+  }
+  return Math.min(1, Math.max(0.01, n / 100))
+}
+
 // 允许查询的年份白名单
 export const YEARS = [2023, 2024, 2025, 2026] as const
 

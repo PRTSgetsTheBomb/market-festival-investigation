@@ -294,11 +294,21 @@
   color: #14713a;
 }
 
-/* money-first card: cost and revenue are the loudest numbers, qty moves to a sub line */
+/* money-first card: units / cost / revenue 同级并排，三个数回答"订多少、花多少、卖多少" */
 .sku-money {
   display: flex;
-  gap: 26px;
+  gap: 18px;
   align-items: baseline;
+  flex-wrap: nowrap;
+}
+
+.sku-money-cell--units .sku-money-value {
+  color: #1f2328;
+}
+
+/* 花出去的钱用暖色，和收入（蓝）在扫读时区分开 */
+.sku-money-cell--cost .sku-money-value {
+  color: #b45309;
 }
 
 .sku-money-cell {
@@ -345,3 +355,16 @@
   vertical-align: middle;
   margin-right: 6px;
 }
+.sku-leftover { margin: 0; font-size: 11px; color: #9a3412; font-variant-numeric: tabular-nums; }
+
+
+/* click a bar in Forecast vs Actual: scroll to the card and flash it twice */
+.sku-card { transition: background 0.2s ease; }
+.sku-card { scroll-margin-top: 120px; }
+.sku-card.is-flash { animation: sku-flash 0.6s ease-in-out 2; }
+@keyframes sku-flash {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); background: #fff; }
+  50% { box-shadow: 0 0 0 2px #f59e0b; background: #fffbeb; }
+}
+.restock-flash-msg { margin: 8px 0 0; padding: 8px 12px; border-radius: 8px; background: #fff4e5; color: #9a3412; font-size: 12px; }
+

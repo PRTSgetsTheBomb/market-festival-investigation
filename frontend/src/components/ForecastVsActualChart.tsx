@@ -6,6 +6,8 @@ import { imageUrl, type ForecastRow } from '../api'
 
 interface Props {
     rows: ForecastRow[]
+    /** 点某根柱子的回调，参数是该行的商品编码 */
+    onSelect?: (code: string) => void
 }
 
 const TOP_N = 12
@@ -29,7 +31,7 @@ const richSafe = (s: string) => s.replace(/[{}|]/g, ' ')
  * 并排画出来。数据只有逐 SKU 的窗口合计（没有逐日预测序列），所以用条形
  * 对比而不是折线；用最近一个完整周期做回测。
  */
-export default function ForecastVsActualChart({ rows }: Props) {
+export default function ForecastVsActualChart({ rows, onSelect }: Props) {
     const compared = useMemo(
         () =>
             rows
@@ -156,7 +158,17 @@ export default function ForecastVsActualChart({ rows }: Props) {
 
     return (
         <div className="restock-fcchart">
-            <Chart option={option} height={420} label={label} />
+            <Chart
+                option={option}
+                height={420}
+                label={label}
+                onClickParams={(p) => {
+                    const idx = (p as { dataIndex?: number }).dataIndex
+                    if (idx == null) return
+                    const row = compared[idx]
+                    if (row) onSelect?.(row.product_code)
+                }}
+            />
             <p className="restock-legend">
                 Blue = what the plan says to order, green = what actually sold in that window.
                 A blue bar clearly taller than green is overstock; shorter is shortage. Shown for the

@@ -6,10 +6,11 @@ import BoardCategoryPanel from './BoardCategoryPanel'
 import BoardTopProductsPanel from './BoardTopProductsPanel'
 import CategoryFocus from './CategoryFocus'
 import RestockPlan from './RestockPlan'
+import BacktestPanel from './BacktestPanel'
 import '../styles/RetailBoard.css'
 
 interface BoardTab {
-    id: 'revenue' | 'future'
+    id: 'revenue' | 'future' | 'backtest'
     label: string
 }
 
@@ -17,6 +18,7 @@ interface BoardTab {
 const BOARD_TABS: BoardTab[] = [
     { id: 'revenue', label: 'Revenue & Profit/Loss Performance' },
     { id: 'future', label: 'Future Restock Plan' },
+    { id: 'backtest', label: 'Backtest 2026' },
 ]
 
 /** 默认节日：COO 指定先按今年圣诞和新年做样例 */
@@ -42,7 +44,7 @@ export default function RetailBoard() {
     const [holiday, setHoliday] = useState<string>(DEFAULT_HOLIDAY)
     // null = 跟随该节日最新的年份；用户点过年份才固定下来
     const [pickedYear, setPickedYear] = useState<number | null>(null)
-    const [view, setView] = useState<'revenue' | 'future'>('revenue')
+    const [view, setView] = useState<'revenue' | 'future' | 'backtest'>('revenue')
     // 备货页首次点开才挂载，之后一直留在 DOM 里只切换显隐：
     // 卸载会丢掉表格排序、卡片展开和滚动位置，回来还要把 forecast 重算一遍（2–5 s）
     const [restockMounted, setRestockMounted] = useState(false)
@@ -262,7 +264,7 @@ export default function RetailBoard() {
             </header>
             {/* 营收区照旧按需挂载；备货区首次点开后就一直留着（切走时 hidden），
                 否则每次切回来都要重算一遍 forecast（2–5 s） */}
-            {view !== 'future' && (
+            {view === 'revenue' && (
                 <>
                     {/* 控制条吸顶：页面很长，滚到分类或商品表时还得能换节日/年份 */}
                     <div className="board-controls">
@@ -409,6 +411,7 @@ export default function RetailBoard() {
                     <RestockPlan />
                 </div>
             )}
+            {view === 'backtest' && <BacktestPanel />}
         </div>
     )
 }

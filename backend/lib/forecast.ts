@@ -11,6 +11,8 @@ export interface ForecastParams {
     targetYr: number
     growth: number
     minAmount: number
+    /** 预计卖出比例 0–1：收入只算卖得掉的部分，剩下的按进价单列 */
+    sellThrough: number
     limit: number
     sort?: string
     dir?: 'asc' | 'desc'
@@ -43,6 +45,12 @@ export interface ForecastRow {
     cost: number | null
     retail_price: number | null
     revenue: number | null
+    /** 预计卖出件数 = order × sellThrough */
+    sold_qty: number
+    /** 预计卖不掉的件数，按进价单列资金占用 */
+    leftover_qty: number
+    leftover_cost: number | null
+    sell_through: number
     gross_profit: number | null
     /** 毛利率 = gross_profit ÷ revenue，与 GST 口径无关（分子分母同basis） */
     margin: number | null
@@ -52,6 +60,8 @@ export interface ForecastRow {
     /** POS 图片相对路径，前端拼 IMAGE_BASE 后使用；为空表示这个 SKU 没有图片 */
     image: string | null
     confidence: 'high' | 'low'
+    /** 历史窗口销量最高 / 最低 ≥ 2 倍：分位数不可靠，需要人工判断 */
+    volatile: boolean
     /** base_qty 的来源：quantile = 按品类分位，last_year = 样本不足时直接取最近一年 */
     method: 'quantile' | 'last_year'
     outlier: boolean
@@ -238,6 +248,7 @@ interface InsightContext {
     costUnverified: number
     totals: { skus: number; order_qty: number; cost: number; cost_known_skus: number; without_pack: number }
     belowMin: number
+    noPrice: number
     backtest: Backtest | null
 }
 
@@ -257,7 +268,7 @@ function buildInsights(c: InsightContext): Insight[] {
         body:
             `The window runs ${w.d_window_start} → ${w.d_window_end} (${windowDays} days: ${w.lead_days} lead + holiday + ${w.trail_days} trail), ` +
             `built from ${historyYears.join(' / ')}. With only ${historyYears.length} observations a trend line would be noise, so the order is sized ` +
-            `from the observed range and the growth assumption (${c.growth === 0 ? 'flat' : `${c.growth > 0 ? '+' : ''}${Math.round(c.growth * 100)}%`}) is applied on top. ` +
+            `from ${historyYears.length >= 3 ? 'the category quantile' : 'the last complete cycle'} and the growth assumption (${c.growth === 0 ? 'flat' : `${c.growth > 0 ? '+' : ''}${Math.round(c.growth * 100)}%`}) is applied on top. ` +
             `Figures are gross demand — current stock is not deducted.`,
     })
 
@@ -281,9 +292,10 @@ function buildInsights(c: InsightContext): Insight[] {
         title: 'Only holiday-sensitive lines are ordered',
         body:
             `${enNum(c.soldSkus)} SKUs sold in these windows, ${enNum(c.significantSkus)} passed the holiday screen ` +
-            `(uplift ≥ 1.2× in at least ${needYears} of ${historyYears.length} years). ` +
+            `(average uplift ≥ 1.2× across ${historyYears.length} years, with at least one year above it). ` +
             `${enNum(c.notSoldLastYear)} of the passing SKUs had no sales in ${c.lastYear} and were dropped, ` +
-            `and ${enNum(c.belowMin)} fell under the minimum amount. Everything else stays on normal replenishment.`,
+            `${enNum(c.noPrice)} had no purchase price on file, and ${enNum(c.belowMin)} fell under the minimum amount. ` +
+            `Everything else stays on normal replenishment.`,
     })
 
     const p50Row = [...rows]
@@ -534,6 +546,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     }
 
     let belowMin = 0
+    let noPrice = 0
     let costKnown = 0
     let costUnverified = 0
     const rows: ForecastRow[] = []
@@ -553,17 +566,28 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
         if (order < 1) continue
 
         const cost = price == null || priceCheck === 'unverified' ? null : Math.round(order * price * 100) / 100
-        // 收入按零售价计：进货数量 × 货物单价。零售价缺失或成本不可信时不推算利润
+        // 收入只算「预计卖得掉的部分」：卖出率越低，剩货越多，剩货按进价单独计资金占用
         const retailPrice = retail != null && retail > 0 ? retail : null
-        const revenue = retailPrice == null ? null : Math.round(order * retailPrice * 100) / 100
-        const grossProfit = revenue == null || cost == null ? null : Math.round((revenue - cost) * 100) / 100
+        const sellThrough = params.sellThrough
+        const soldQty = Math.min(order, Math.round(order * sellThrough))
+        const leftoverQty = order - soldQty
+        const costPerUnit = price == null || priceCheck === 'unverified' ? null : price
+        const soldCost = costPerUnit == null ? null : Math.round(soldQty * costPerUnit * 100) / 100
+        const leftoverCost = costPerUnit == null ? null : Math.round(leftoverQty * costPerUnit * 100) / 100
+        const revenue = retailPrice == null ? null : Math.round(soldQty * retailPrice * 100) / 100
+        const grossProfit = revenue == null || soldCost == null ? null : Math.round((revenue - soldCost) * 100) / 100
         const margin =
             grossProfit == null || revenue == null || revenue <= 0
                 ? null
                 : Math.round((grossProfit / revenue) * 1000) / 1000
         // 没有价格时不能用件数冒充金额，直接跳过（否则 500 件的商品会被当成 500 元通过门槛）
         const amount = cost ?? (price != null ? order * price : null)
-        if (amount == null || amount < minAmount) {
+        // 没有进价和"金额不到门槛"是两件事，分开计数，否则看板会把它们混成一句"卖得少"
+        if (amount == null) {
+            noPrice++
+            continue
+        }
+        if (amount < minAmount) {
             belowMin++
             continue
         }
@@ -586,12 +610,24 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             cost,
             retail_price: retailPrice,
             revenue,
+            sold_qty: soldQty,
+            leftover_qty: leftoverQty,
+            leftover_cost: leftoverCost,
+            sell_through: sellThrough,
             gross_profit: grossProfit,
             margin,
             price_check: priceCheck,
             pack_source: 'none',
             image: c.info.image,
             confidence: c.hist.length >= 3 ? 'high' : 'low',
+            // 波动保护只做标记不做修正：由店主决定是否按建议量下单
+            volatile: (() => {
+                const positive = c.values.filter((v) => v > 0)
+                if (positive.length < 2) return false
+                // 量太小的商品随便波动都是 2 倍，标记会变成噪声：峰值不足 30 件的不标
+                if (Math.max(...positive) < 30) return false
+                return Math.max(...positive) / Math.min(...positive) >= 2
+            })(),
             method: c.hist.length >= 3 ? 'quantile' : 'last_year',
             outlier: c.outlier,
             actual_qty: c.actual == null ? null : Math.round(c.actual * 100) / 100,
@@ -608,10 +644,16 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     let totalPacks = 0
     let totalRevenue = 0
     let totalProfit = 0
+    let totalLeftoverCost = 0
+    let totalLeftoverQty = 0
+    let totalGrossRevenue = 0
     let profitKnownSkus = 0
     for (const r of rows) {
         totalQty += r.order_qty
         totalCost += countCost(r)
+        totalLeftoverCost += r.leftover_cost ?? 0
+        totalLeftoverQty += r.leftover_qty
+        totalGrossRevenue += (r.retail_price ?? 0) * r.order_qty
         totalPacks += r.packs ?? 0
         if (r.gross_profit != null && r.revenue != null) {
             totalRevenue += r.revenue
@@ -684,6 +726,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             without_pack: 0,
         },
         belowMin,
+        noPrice,
         backtest,
     })
 
@@ -696,8 +739,9 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             supported: true,
             window: target,
             history_years: historyYears,
-            params: { growth, min_amount: minAmount, limit, sort: params.sort ?? 'order_qty', dir: params.dir ?? 'desc', rounding: 'unit' },
-            profit_basis: 'revenue = order qty × retail shelf price; gross profit = revenue − purchase cost. Both sides are GST-inclusive, so the margin % is exact and the dollar figure is pre-GST minus the GST on the margin.',
+            params: { growth, min_amount: minAmount, limit, sell_through: params.sellThrough, sort: params.sort ?? 'order_qty', dir: params.dir ?? 'desc', rounding: 'unit' },
+            profit_basis:
+                'revenue = sold units × retail price, where sold = order × sell-through. Leftover units are reported separately at purchase cost. Both sides are GST-inclusive, so the margin % is exact and the dollar figure is pre-GST minus the GST on the margin.',
             totals: {
                 skus: rows.length,
                 groups: groups.length,
@@ -705,6 +749,10 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
                 packs: 0,
                 cost: Math.round(totalCost * 100) / 100,
                 revenue: Math.round(totalRevenue * 100) / 100,
+                revenue_if_sold_out: Math.round(totalGrossRevenue * 100) / 100,
+                leftover_qty: Math.round(totalLeftoverQty * 100) / 100,
+                leftover_cost: Math.round(totalLeftoverCost * 100) / 100,
+                sell_through: params.sellThrough,
                 gross_profit: Math.round(totalProfit * 100) / 100,
                 margin_pct: totalRevenue > 0 ? Math.round((totalProfit / totalRevenue) * 1000) / 10 : null,
                 profit_known_skus: profitKnownSkus,
@@ -717,7 +765,12 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             groups,
             backtest,
             insights,
-            excluded: { not_significant: notSignificant, not_sold_last_year: notSoldLastYear, below_min_amount: belowMin },
+            excluded: {
+                not_significant: notSignificant,
+                not_sold_last_year: notSoldLastYear,
+                no_purchase_price: noPrice,
+                below_min_amount: belowMin,
+            },
         },
     }
 }

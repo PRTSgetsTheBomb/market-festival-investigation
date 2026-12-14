@@ -40,6 +40,8 @@ interface Params {
     /** 'all' 或一个 biz_group 名 */
     category: string
     limit: number
+    /** 预计卖出百分比 1–100 */
+    sellThrough: number
 }
 
 interface State {
@@ -56,6 +58,7 @@ function toCsv(rows: ForecastRow[], meta: ForecastMeta): string {
         ...years.map((y) => `qty_${y}`),
         'quantile', 'predicted_qty', 'order_qty',
         'unit_price', 'cost', 'retail_price', 'revenue', 'gross_profit', 'margin_pct',
+        'sold_qty', 'leftover_qty', 'leftover_cost', 'sell_through_pct',
         'confidence', 'outlier', 'actual_qty',
     ]
     const esc = (v: unknown) => {
@@ -71,6 +74,7 @@ function toCsv(rows: ForecastRow[], meta: ForecastMeta): string {
             r.quantile, r.predicted_qty, r.order_qty,
             r.unit_price ?? '', r.cost ?? '', r.retail_price ?? '', r.revenue ?? '',
             r.gross_profit ?? '', r.margin == null ? '' : Math.round(r.margin * 1000) / 10,
+            r.sold_qty, r.leftover_qty, r.leftover_cost ?? '', Math.round(r.sell_through * 100),
             r.confidence, r.outlier ? 'outlier' : '', r.actual_qty ?? '',
         ].map(esc).join(','))
     }
@@ -83,6 +87,7 @@ const DEFAULT_PARAMS: Params = {
     targetYr: 2027,
     category: 'all',
     limit: 100,
+    sellThrough: 70,
 }
 
 const PARAMS_KEY = 'restock.params'
@@ -109,13 +114,16 @@ function loadParams(): Params {
             : DEFAULT_PARAMS.limit
         const category =
             p.category === 'all' ||
-            (typeof p.category === 'string' && (BIZ_GROUPS as readonly string[]).includes(p.category))
+                (typeof p.category === 'string' && (BIZ_GROUPS as readonly string[]).includes(p.category))
                 ? p.category
                 : DEFAULT_PARAMS.category
+        const st = Number(p.sellThrough)
+        const sellThrough = Number.isFinite(st) && st >= 1 && st <= 100 ? Math.round(st) : DEFAULT_PARAMS.sellThrough
         return {
             holiday,
             targetYr,
             limit,
+            sellThrough,
             category: typeof category === 'string' ? category : DEFAULT_PARAMS.category,
         }
     } catch {
@@ -209,6 +217,26 @@ export default function RestockPlan() {
         draft.category !== applied.category ||
         draft.limit !== applied.limit
 
+    /** 点柱子后跳到对应商品卡片，并高亮两下提醒位置 */
+    const [flashMsg, setFlashMsg] = useState<string | null>(null)
+    const revealSku = (code: string) => {
+        setView('cards')
+        // 等一帧让卡片视图挂载完成，再找元素
+        window.setTimeout(() => {
+            const el = document.getElementById(`sku-card-${code}`)
+            if (!el) {
+                setFlashMsg(
+                    `${code} is not in the current list — raise Products, or clear the category filter, then click again.`,
+                )
+                window.setTimeout(() => setFlashMsg(null), 6000)
+                return
+            }
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            el.classList.add('is-flash')
+            window.setTimeout(() => el.classList.remove('is-flash'), 1800)
+        }, 60)
+    }
+
     const inspect = () => {
         setApplied({ ...draft })
         setNonce((n) => n + 1)
@@ -223,6 +251,7 @@ export default function RestockPlan() {
                 applied.targetYr,
                 FIXED_GROWTH,
                 FIXED_MIN_AMOUNT,
+                applied.sellThrough,
                 applied.limit,
                 sort.key,
                 sort.dir,
@@ -262,6 +291,8 @@ export default function RestockPlan() {
     const params = draft
 
     const meta = state.meta
+    /** 重新计算中：容器保留，里面的数字换成骨架，避免拿着旧数据当新结果看 */
+    const refreshing = state.loading && meta != null
     const totals = meta?.totals
     const windowInfo = meta?.window
     const backtest = meta?.backtest
@@ -293,6 +324,7 @@ export default function RestockPlan() {
                 btYear,
                 FIXED_GROWTH,
                 FIXED_MIN_AMOUNT,
+                applied.sellThrough,
                 500,
                 'order_qty',
                 'desc',
@@ -313,8 +345,13 @@ export default function RestockPlan() {
     }, [btKey, btYear, hasActuals, applied.holiday, applied.category])
 
     const btReady = bt != null && bt.key === btKey
-    const chartRows = hasActuals ? state.rows : btReady ? bt.rows : []
-    const chartYear = hasActuals ? applied.targetYr : btReady ? bt.yr : null
+    // 换品类/节日时，旧的回测结果先留在屏幕上，等新的回来再替换，
+    // 否则图表会整块消失，页面高度也会跳一下
+    const chartRows = hasActuals ? state.rows : btReady ? bt.rows : (bt?.rows ?? [])
+    const chartStale = !hasActuals && bt != null && !btReady
+    // btKey 变了（换品类/节日）时 btReady 立刻为 false，这里退回上一次的 bt.yr，
+    // 否则 chartYear 变 null → showChart 变 false → 图表整块卸载
+    const chartYear = hasActuals ? applied.targetYr : btReady ? bt.yr : (bt?.yr ?? null)
     const showChart =
         chartYear != null && chartRows.some((r) => r.actual_qty != null && r.actual_qty > 0)
 
@@ -353,19 +390,20 @@ export default function RestockPlan() {
             const rows = complete
                 ? state.rows
                 : (
-                      await api.forecast(
-                          applied.holiday,
-                          applied.targetYr,
-                          FIXED_GROWTH,
-                          FIXED_MIN_AMOUNT,
-                          applied.limit,
-                          sort.key,
-                          sort.dir,
-                          applied.category === 'all' ? undefined : applied.category,
-                          undefined,
-                          true,
-                      )
-                  ).data
+                    await api.forecast(
+                        applied.holiday,
+                        applied.targetYr,
+                        FIXED_GROWTH,
+                        FIXED_MIN_AMOUNT,
+                        applied.sellThrough,
+                        applied.limit,
+                        sort.key,
+                        sort.dir,
+                        applied.category === 'all' ? undefined : applied.category,
+                        undefined,
+                        true,
+                    )
+                ).data
             // BOM 不能少：Excel 默认按本地代码页打开 CSV，没有 BOM 时
             // 韩文商品名会变成一串乱码（浏览器里看是好的，导到 Excel 才坏）
             const blob = new Blob(['\uFEFF', toCsv(rows, meta)], { type: 'text/csv;charset=utf-8' })
@@ -462,6 +500,29 @@ export default function RestockPlan() {
                             ))}
                         </select>
                     </label>
+                    <label className="restock-field">
+                        <span
+                            className="tip"
+                            data-tip="Share of the ordered units expected to sell inside the window. Revenue and profit count only those units; the rest is reported as leftover at purchase cost."
+                            tabIndex={0}
+                        >
+                            Sell-through %
+                        </span>
+                        <input
+                            type="number"
+                            min={1}
+                            max={100}
+                            step={1}
+                            aria-label="Sell-through percentage"
+                            value={params.sellThrough}
+                            onChange={(e) =>
+                                setParams({
+                                    ...params,
+                                    sellThrough: Math.max(1, Math.min(100, Math.round(Number(e.target.value) || 1))),
+                                })
+                            }
+                        />
+                    </label>
                     <div className="restock-apply">
                         <button
                             type="button"
@@ -493,11 +554,33 @@ export default function RestockPlan() {
             </div>
 
             {state.error && <div className="error-message">{state.error}</div>}
+            {flashMsg && (
+                <p className="restock-flash-msg" role="status">
+                    {flashMsg}
+                </p>
+            )}
             {/* 已经有上一次结果时不要整块卸载：页面高度一旦塌下来，浏览器会把滚动位置夹回顶部 */}
-            {state.loading && !meta && <div className="loading">loading...</div>}
+            {state.loading && !meta && (
+                <div className="dash-loading" role="status" aria-live="polite">
+                    <div className="dash-loading-head">
+                        <span className="dash-spinner" aria-hidden="true" />
+                        <span>Inspecting...</span>
+                    </div>
+                    <div className="dash-skeleton-kpis" aria-hidden="true">
+                        {[0, 1, 2, 3, 4].map((i) => (
+                            <div key={i} className="dash-skeleton dash-skeleton--kpi" />
+                        ))}
+                    </div>
+                    <div className="dash-skeleton-grid" aria-hidden="true">
+                        {[0, 1, 2, 3, 4, 5].map((i) => (
+                            <div key={i} className="dash-skeleton dash-skeleton--card" />
+                        ))}
+                    </div>
+                </div>
+            )}
             {state.loading && meta && (
                 <p className="restock-refreshing" role="status">
-                    Refreshing the forecast…
+                    <span className="dash-spinner" aria-hidden="true" /> Inspecting...
                 </p>
             )}
             {meta && !meta.supported && (
@@ -506,7 +589,7 @@ export default function RestockPlan() {
 
             {/* ══ KPI 行：图标 + 数值 + 标签（对应参考图的四个统计卡）══ */}
             {totals && (
-                <div className="dash-kpis" aria-label="Replenishment headline figures">
+                <div className="dash-kpis" aria-label="Replenishment headline figures" data-loading={refreshing || undefined}>
                     <div className="dash-kpi">
                         <span className="dash-kpi-icon dash-kpi-icon--blue" aria-hidden="true">
                             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -515,7 +598,7 @@ export default function RestockPlan() {
                             </svg>
                         </span>
                         <span className="dash-kpi-text">
-                            <span className="dash-kpi-value">{num(totals.order_qty)}</span>
+                            <span className="dash-kpi-value">{refreshing ? <span className="dash-skel-inline" /> : num(totals.order_qty)}</span>
                             <span className="dash-kpi-label">Forecast demand</span>
                             <span className="dash-kpi-sub">
                                 {num(totals.skus)} {totals.skus === 1 ? 'SKU' : 'SKUs'} ·{' '}
@@ -531,9 +614,12 @@ export default function RestockPlan() {
                             </svg>
                         </span>
                         <span className="dash-kpi-text">
-                            <span className="dash-kpi-value">{money(totals.revenue)}</span>
-                            <span className="dash-kpi-label">Forecast window sales</span>
-                            <span className="dash-kpi-sub">at retail prices</span>
+                            <span className="dash-kpi-value">{refreshing ? <span className="dash-skel-inline" /> : money(totals.revenue)}</span>
+                            <span className="dash-kpi-label">Expected sales</span>
+                            <span className="dash-kpi-sub">
+                                {Math.round((totals.sell_through ?? 0) * 100)}% sell-through · sold out:{' '}
+                                {money(totals.revenue_if_sold_out)}
+                            </span>
                         </span>
                     </div>
                     <div className="dash-kpi">
@@ -544,12 +630,14 @@ export default function RestockPlan() {
                             </svg>
                         </span>
                         <span className="dash-kpi-text">
-                            <span className="dash-kpi-value">{money(totals.cost)}</span>
+                            <span className="dash-kpi-value">{refreshing ? <span className="dash-skel-inline" /> : money(totals.cost)}</span>
                             <span className="dash-kpi-label">Suggested order cost</span>
                             <span className="dash-kpi-sub">
                                 {totals.gross_profit == null
                                     ? 'cost partly unverified'
-                                    : `${money(totals.gross_profit)} gross profit · ${(meta.params?.growth ?? 0) > 0 ? '+' : ''}${Math.round((meta.params?.growth ?? 0) * 1000) / 10}% growth`}
+                                    : `${money(totals.gross_profit)} gross profit`}
+                                {' · '}
+                                {money(totals.leftover_cost)} leftover at cost
                             </span>
                         </span>
                     </div>
@@ -563,7 +651,7 @@ export default function RestockPlan() {
                             </svg>
                         </span>
                         <span className="dash-kpi-text">
-                            <span className="dash-kpi-value">{totals.groups}</span>
+                            <span className="dash-kpi-value">{refreshing ? <span className="dash-skel-inline" /> : totals.groups}</span>
                             <span className="dash-kpi-label">Category covered</span>
                             <span className="dash-kpi-sub">
                                 window {windowInfo?.d_window_start ?? '—'} → {windowInfo?.d_window_end ?? '—'}
@@ -575,17 +663,24 @@ export default function RestockPlan() {
 
             {/* ══ 图表卡：Forecast vs. Actual。
                 目标年窗口还没结束时用最近一个完整周期做回测，否则这块永远不显示 ══ */}
-            {showChart && (
+            {(showChart || refreshing) && (
                 <div className="dash-card dash-chart">
                     <div className="dash-card-head">
                         <h3 className="dash-card-title">Forecast vs. Actual</h3>
                         <span className="dash-card-note">
                             {hasActuals
                                 ? `target ${chartYear} · top SKUs by actual demand`
-                                : `backtest · ${chartYear} window · the plan rerun on the history before it`}
+                                : chartYear != null
+                                    ? `backtest · ${chartYear} window · the plan rerun on the history before it`
+                                    : 'backtest · loading…'}
+                            {(chartStale || refreshing) && ' · updating…'}
                         </span>
                     </div>
-                    <ForecastVsActualChart rows={chartRows} />
+                    {refreshing ? (
+                        <div className="chart-skeleton" aria-hidden="true" />
+                    ) : (
+                        <ForecastVsActualChart rows={chartRows} onSelect={revealSku} />
+                    )}
                 </div>
             )}
 
@@ -596,7 +691,7 @@ export default function RestockPlan() {
                     <div className="dash-card-head">
                         <h3 className="dash-card-title">Replenishment Summary</h3>
                         <span className="dash-card-note">
-                            showing {state.rows.length} of {totals.skus}
+                            {refreshing ? 'recalculating…' : `showing ${state.rows.length} of ${totals.skus}`}
                         </span>
                         {view === 'cards' && (
                             <label className="dash-sort">
@@ -641,13 +736,43 @@ export default function RestockPlan() {
                         </button>
                     </div>
 
-                    {state.rows.length === 0 ? (
-                        <p className="restock-empty">
-                            No SKU to restock
-                            {applied.category !== 'all' ? ` in ${applied.category}` : ''} — every line in this window was
-                            filtered out. The counts under the table show why (not holiday-sensitive, not sold last year,
-                            below threshold). Try another category or target year.
-                        </p>
+                    {refreshing ? (
+                        <div className="dash-skeleton-grid" aria-hidden="true">
+                            {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+                                <div key={i} className="dash-skeleton dash-skeleton--card" />
+                            ))}
+                        </div>
+                    ) : state.rows.length === 0 ? (
+                        <div className="restock-empty restock-empty--panel">
+                            <h4 className="restock-empty-title">
+                                No SKU needs restocking
+                                {applied.category !== 'all' ? ` in ${applied.category}` : ''}
+                            </h4>
+                            <p className="restock-empty-body">
+                                Every line in this window was filtered out before an order quantity was calculated.
+                            </p>
+                            <ul className="restock-empty-list">
+                                <li>
+                                    <b>{num(meta?.excluded?.not_significant)}</b> not holiday-sensitive — the average
+                                    uplift is below 1.2× against a normal day
+                                </li>
+                                <li>
+                                    <b>{num(meta?.excluded?.not_sold_last_year)}</b> had no sales in the last complete
+                                    window, so they are treated as discontinued
+                                </li>
+                                <li>
+                                    <b>{num(meta?.excluded?.no_purchase_price)}</b> have no purchase price on file, so
+                                    their order value cannot be checked
+                                </li>
+                                <li>
+                                    <b>{num(meta?.excluded?.below_min_amount)}</b> fell under the minimum line value
+                                </li>
+                            </ul>
+                            <p className="restock-empty-hint">
+                                Try another target year, remove the category filter, or pick a holiday with a wider
+                                window.
+                            </p>
+                        </div>
                     ) : view === 'cards' ? (
                         <RestockCards
                             rows={state.rows}
@@ -683,6 +808,7 @@ export default function RestockPlan() {
                                         {renderSortTh('unit_price', 'unit cost', 'num')}
                                         {renderSortTh('cost', 'cost', 'num')}
                                         {renderSortTh('gross_profit', 'profit', 'num')}
+                                        <th className="num">leftover</th>
                                         <th>flags</th>
                                         {backtest && renderSortTh('actual_qty', 'actual', 'num')}
                                     </tr>
@@ -702,12 +828,20 @@ export default function RestockPlan() {
                                             </td>
                                             <td className="num"><b>{num(r.order_qty)}</b></td>
                                             <td className="num">{r.unit_price == null ? '—' : `$${r.unit_price.toFixed(2)}`}</td>
-                                            <td className="num">{money(r.cost)}</td>
+                                            <td className="num cell-cost">{money(r.cost)}</td>
                                             <td className="num">{money(r.gross_profit)}</td>
+                                            <td className="num cell-leftover">
+                                                {num(r.leftover_qty)} · {money(r.leftover_cost)}
+                                            </td>
                                             <td>
                                                 {r.confidence === 'low' && <span className="restock-badge restock-badge-low">low sample</span>}
                                                 {r.method === 'last_year' && <span className="restock-badge">last year basis</span>}
                                                 {r.outlier && <span className="restock-badge restock-badge-outlier">outlier</span>}
+                                                {r.volatile && (
+                                                    <span className="restock-badge restock-badge-volatile" title="Past windows swing by 2x or more; check before ordering.">
+                                                        volatile
+                                                    </span>
+                                                )}
                                                 {r.price_check === 'unverified' && (
                                                     <span className="restock-badge restock-badge-price" title="Unit cost still exceeds the retail price after dividing by pack size; cost is left out of the total">
                                                         price?
@@ -732,10 +866,15 @@ export default function RestockPlan() {
                     <p className="restock-legend">
                         <span className="cat-dot cat-dot--chill" aria-hidden="true" /> short shelf life, ordered at the
                         median year (P50) · <span className="cat-dot cat-dot--ambient" aria-hidden="true" /> shelf-stable,
-                        ordered at P75. Recommended = category quantile × (1 + growth), rounded up to whole cartons.
-                        Current stock is not deducted because the <code>stock</code> table is unreliable.
+                        ordered at P75 — but only when three or more years of history exist. With two years the base is
+                        last year's window, shown as <em>last year basis</em>.
+                        {' '}Recommended = base × (1 + growth), ordered in <strong>units</strong>, never rounded up to
+                        cartons. Revenue and profit count only the units expected to sell (the sell-through input);
+                        the rest is shown as leftover at purchase cost. Current stock is not deducted because the <code>stock</code> table is unreliable
+                        (85k negative rows).
                         {' '}excluded: {num(meta?.excluded?.not_significant)} not holiday-sensitive ·{' '}
                         {num(meta?.excluded?.not_sold_last_year)} not sold last year ·{' '}
+                        {num(meta?.excluded?.no_purchase_price)} without a purchase price ·{' '}
                         {num(meta?.excluded?.below_min_amount)} below threshold.
                     </p>
                 </div>
