@@ -169,30 +169,32 @@ export default function BacktestPanel() {
                 </p>
                 <div className="bt-example">
                     <h4 className="bt-example-title">Example · Easter 2026</h4>
-                    <table className="bt-example-table">
-                        <tbody>
-                            <tr>
-                                <td>Σ actual sold</td>
-                                <td className="num">125,155</td>
-                            </tr>
-                            <tr>
-                                <td>Σ recommended</td>
-                                <td className="num">168,927</td>
-                            </tr>
-                            <tr>
-                                <td>net difference</td>
-                                <td className="num">+43,772 (+35%)</td>
-                            </tr>
-                            <tr className="bt-example-key">
-                                <td>Σ |recommended − actual|</td>
-                                <td className="num">64,789</td>
-                            </tr>
-                            <tr className="bt-example-key">
-                                <td>error = 64,789 ÷ 125,155</td>
-                                <td className="num">52%</td>
-                            </tr>
-                        </tbody>
-                    </table>
+                    <div className="bt-table-wrap bt-table-wrap--narrow">
+                        <table className="bt-table">
+                            <tbody>
+                                <tr>
+                                    <td>Σ actual sold</td>
+                                    <td className="num">125,155</td>
+                                </tr>
+                                <tr>
+                                    <td>Σ recommended</td>
+                                    <td className="num">168,927</td>
+                                </tr>
+                                <tr>
+                                    <td>net difference</td>
+                                    <td className="num">+43,772 (+35%)</td>
+                                </tr>
+                                <tr className="bt-example-key">
+                                    <td>Σ |recommended − actual|</td>
+                                    <td className="num">64,789</td>
+                                </tr>
+                                <tr className="bt-example-key">
+                                    <td>error = 64,789 ÷ 125,155</td>
+                                    <td className="num">52%</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                     <p className="bt-formula-note">
                         1,263 SKUs were compared and 1,253 of them missed — on average by 51 units each. The 10 worst
                         SKUs account for only 15% of the total, so this is a broad bias rather than a few broken rows.
@@ -215,26 +217,28 @@ export default function BacktestPanel() {
                             Sum over every SKU: <code>Σ |diff|</code> = 64,789
                         </li>
                     </ol>
-                    <table className="bt-example-table bt-example-table--wide">
-                        <thead>
-                            <tr>
-                                <th>SKU</th>
-                                <th className="num">actual</th>
-                                <th className="num">recommended</th>
-                                <th className="num">diff</th>
-                                <th className="num">|diff|</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr><td>021655</td><td className="num">52</td><td className="num">2,549</td><td className="num">+2,497</td><td className="num">2,497</td></tr>
-                            <tr><td>000377</td><td className="num">6,075</td><td className="num">7,577</td><td className="num">+1,502</td><td className="num">1,502</td></tr>
-                            <tr><td>000375</td><td className="num">1,292</td><td className="num">446</td><td className="num">−846</td><td className="num">846</td></tr>
-                            <tr><td>024054</td><td className="num">450</td><td className="num">1,248</td><td className="num">+798</td><td className="num">798</td></tr>
-                            <tr><td>004223</td><td className="num">2,051</td><td className="num">2,821</td><td className="num">+770</td><td className="num">770</td></tr>
-                            <tr><td>… 1,258 more SKUs</td><td className="num">—</td><td className="num">—</td><td className="num">—</td><td className="num">58,376</td></tr>
-                            <tr className="bt-example-key"><td>Σ all SKUs</td><td className="num">125,155</td><td className="num">168,927</td><td className="num">+43,772</td><td className="num">64,789</td></tr>
-                        </tbody>
-                    </table>
+                    <div className="bt-table-wrap bt-table-wrap--mid">
+                        <table className="bt-table">
+                            <thead>
+                                <tr>
+                                    <th>SKU</th>
+                                    <th className="num">actual</th>
+                                    <th className="num">recommended</th>
+                                    <th className="num">diff</th>
+                                    <th className="num">|diff|</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr><td>021655</td><td className="num">52</td><td className="num">2,549</td><td className="num">+2,497</td><td className="num">2,497</td></tr>
+                                <tr><td>000377</td><td className="num">6,075</td><td className="num">7,577</td><td className="num">+1,502</td><td className="num">1,502</td></tr>
+                                <tr><td>000375</td><td className="num">1,292</td><td className="num">446</td><td className="num">−846</td><td className="num">846</td></tr>
+                                <tr><td>024054</td><td className="num">450</td><td className="num">1,248</td><td className="num">+798</td><td className="num">798</td></tr>
+                                <tr><td>004223</td><td className="num">2,051</td><td className="num">2,821</td><td className="num">+770</td><td className="num">770</td></tr>
+                                <tr><td>… 1,258 more SKUs</td><td className="num">—</td><td className="num">—</td><td className="num">—</td><td className="num">58,376</td></tr>
+                                <tr className="bt-example-key"><td>Σ all SKUs</td><td className="num">125,155</td><td className="num">168,927</td><td className="num">+43,772</td><td className="num">64,789</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
                     <p className="bt-formula-note">
                         Note the two columns under the same table: the signed <code>diff</code> column cancels to +43,772
                         (35%), while the absolute column keeps every miss and grows to 64,789 (52% of actual).
