@@ -139,7 +139,7 @@ export default function ForecastVsActualChart({ rows, onSelect }: Props) {
                     name: 'Recommended',
                     type: 'bar',
                     barGap: '10%',
-                    itemStyle: { color: '#0969da', borderRadius: [0, 3, 3, 0] },
+                    itemStyle: { color: '#3874ff', borderRadius: [0, 3, 3, 0] },
                     data: compared.map((r) => r.order_qty),
                 },
                 {

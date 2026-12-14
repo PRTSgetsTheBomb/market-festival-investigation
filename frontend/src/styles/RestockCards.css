@@ -19,7 +19,7 @@
 
 .sku-group--asian-grocery,
 .sku-thumb--asian-grocery {
-  --group: #1f6feb;
+  --group: #3874ff;
 }
 
 .sku-group--fresh,
@@ -352,7 +352,8 @@
 }
 
 .sku-money-cell--rev .sku-money-value {
-  color: #1f6feb;
+  /* #3874ff 做正文只有 4.11:1，文字用深一档的 KKETTA 蓝过 AA */
+  color: #2b5ee0;
 }
 
 .sku-money-label {

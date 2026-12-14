@@ -21,6 +21,6 @@
 
 /* 缩略图可以用 Tab 聚焦（聚焦即预览），所以需要一个可见的焦点环 */
 .board-mover-thumb:focus-visible {
-  outline: 2px solid #0969da;
+  outline: 2px solid #3874ff;
   outline-offset: 2px;
 }

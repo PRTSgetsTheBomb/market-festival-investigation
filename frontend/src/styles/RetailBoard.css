@@ -48,7 +48,7 @@
 .board-kpi::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
 .board-kpi:nth-child(1)::before { background: linear-gradient(90deg, #d9480f, #f08c00); } /* Total revenue — 橙红 */
 .board-kpi:nth-child(2)::before { background: linear-gradient(90deg, #1a7f37, #2da44e); } /* Gross margin — 绿 */
-.board-kpi:nth-child(3)::before { background: linear-gradient(90deg, #0969da, #54aeff); } /* Total invoices — 蓝 */
+.board-kpi:nth-child(3)::before { background: linear-gradient(90deg, #3874ff, #5a7bff); } /* Total invoices — 蓝 */
 .board-kpi:nth-child(4)::before { background: linear-gradient(90deg, #8250df, #a371f7); } /* Average basket — 紫 */
 .board-kpi:nth-child(5)::before { background: linear-gradient(90deg, #1b7c83, #3192aa); } /* Total units — 青 */
 .board-kpi:hover { transform: translateY(-1px); box-shadow: 0 2px 4px rgba(31, 35, 40, 0.06), 0 6px 16px rgba(31, 35, 40, 0.07); }
@@ -110,10 +110,10 @@
 .board-phase-swatch { width: 8px; height: 8px; border-radius: 2px; align-self: center; }
 .board-phase-stat-label { color: #6e7781; }
 .board-phase-stat-value { font-weight: 650; color: #1f2328; font-variant-numeric: tabular-nums; }
-.board-phase-stat-unit { font-weight: 400; color: #6e7781; font-size: 10px; }
+.board-phase-stat-unit { font-weight: 400; color: #59636e; font-size: 10px; }
 .board-phase-stat-sub { color: #6e7781; font-size: 10px; }
 .board-phase-stat--uplift { margin-left: auto; }
-.board-phase-stat--uplift .board-phase-stat-value { color: #b45309; }
+.board-phase-stat--uplift .board-phase-stat-value { color: #9a4506; }
 
 /* 面板 2 与面板 3 共用的头行：说明文字 + 排序/方向切换 */
 .board-cat { display: flex; flex-direction: column; gap: 6px; }
@@ -133,8 +133,8 @@
 .board-cat-partial { margin-left: 3px; color: #b45309; }
 /* 品类名是下钻入口：做成按钮但保持文字外观 */
 .board-cat-pick { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; border-bottom: 1px solid transparent; }
-.board-cat-pick:hover { color: #0969da; border-bottom-color: #0969da; }
-.board-cat-pick.is-active { color: #0969da; border-bottom-color: #0969da; font-weight: 650; }
+.board-cat-pick:hover { color: #2b5ee0; border-bottom-color: #3874ff; }
+.board-cat-pick.is-active { color: #2b5ee0; border-bottom-color: #3874ff; font-weight: 650; }
 .board-cat-pick:focus-visible { outline: 2px solid #b45309; outline-offset: 1px; border-radius: 2px; }
 .board-cat-hint { color: #6e7781; }
 .board-cat-note { margin: 0; font-size: 10.5px; line-height: 1.5; color: #6e7781; }

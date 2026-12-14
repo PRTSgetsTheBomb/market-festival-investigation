@@ -43,10 +43,10 @@
   margin: 0;
   padding: 6px 14px;
   border-radius: 999px;
-  background: #0f766e;
+  background: #2b5ee0;
   color: #ffffff;
   font-size: 12px;
-  box-shadow: 0 6px 16px rgba(15, 118, 110, 0.28);
+  box-shadow: 0 6px 16px rgba(43, 94, 224, 0.28);
 }
 
 .restock-refreshing::before {
@@ -121,22 +121,22 @@
 /* 四张卡按语义配色：数量=蓝、物流箱数=青、金额=琥珀（支出）、增长假设=按方向变色 */
 .restock-card--units {
   border-color: #dbe6ff;
-  border-left: 4px solid #2563eb;
+  border-left: 4px solid #3874ff;
   background: #f7faff;
 }
 
 .restock-card--units .restock-card-value {
-  color: #1d4ed8;
+  color: #2b5ee0;
 }
 
 .restock-card--cartons {
   border-color: #d5f0ea;
-  border-left: 4px solid #0d9488;
+  border-left: 4px solid #3874ff;
   background: #f5fdfb;
 }
 
 .restock-card--cartons .restock-card-value {
-  color: #0f766e;
+  color: #2b5ee0;
 }
 
 .restock-card--cost {
@@ -151,12 +151,12 @@
 
 .restock-card--profit {
   border-color: #d5ece1;
-  border-left: 4px solid #0f766e;
+  border-left: 4px solid #2b5ee0;
   background: #f4fbf8;
 }
 
 .restock-card--profit .restock-card-value {
-  color: #0f766e;
+  color: #2b5ee0;
 }
 
 /* 箱规输入框：空值表示按件下单，人工填过的用强调色标出来 */
@@ -183,26 +183,26 @@
 
 .pack-input:focus {
   outline: none;
-  border-color: #0f766e;
+  border-color: #2b5ee0;
   box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.15);
 }
 
 .pack-input--manual {
-  border-color: #0f766e;
+  border-color: #2b5ee0;
   background: #f4fbf8;
   font-weight: 600;
 }
 
 .restock-badge-manual {
   background: #e6f5f1;
-  color: #0f766e;
+  color: #2b5ee0;
 }
 
 .restock-link {
   padding: 0;
   border: none;
   background: none;
-  color: #0f766e;
+  color: #2b5ee0;
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
@@ -283,7 +283,7 @@
 }
 
 .restock-insight--info {
-  border-left-color: #2563eb;
+  border-left-color: #3874ff;
 }
 
 .restock-insight--warn {
@@ -373,7 +373,7 @@
 }
 
 .restock-dirbtn:focus-visible {
-  outline: 2px solid #0f766e;
+  outline: 2px solid #2b5ee0;
   outline-offset: 1px;
 }
 
@@ -406,12 +406,12 @@
 }
 
 .restock-viewbtn.is-active {
-  background: #0f766e;
+  background: #2b5ee0;
   color: #ffffff;
 }
 
 .restock-viewbtn:focus-visible {
-  outline: 2px solid #0f766e;
+  outline: 2px solid #2b5ee0;
   outline-offset: -2px;
 }
 
@@ -558,7 +558,7 @@
 }
 
 .sort-th--active {
-  color: #1d4ed8;
+  color: #2b5ee0;
 }
 
 .sort-ind {
@@ -570,7 +570,7 @@
 }
 
 .sort-th--active .sort-ind {
-  color: #1d4ed8;
+  color: #2b5ee0;
 }
 
 .restock-table tbody tr:hover {
@@ -589,7 +589,7 @@
   border-radius: 4px;
   font-size: 11px;
   background: #eef3ff;
-  color: #3355aa;
+  color: #2b5ee0;
 }
 
 .restock-badge-low {
@@ -671,16 +671,16 @@
   padding: 7px 20px;
   font-size: 13px;
   font-weight: 600;
-  border: 1px solid #2563eb;
+  border: 1px solid #2b5ee0;
   border-radius: 6px;
-  background: #2563eb;
+  background: #2b5ee0;
   color: #fff;
   cursor: pointer;
   transition: background 0.12s ease, box-shadow 0.12s ease;
 }
 
 .restock-inspect:hover:not(:disabled) {
-  background: #1d4ed8;
+  background: #1e46b8;
 }
 
 .restock-inspect:disabled {
@@ -689,7 +689,7 @@
 }
 
 .restock-inspect--pending {
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+  box-shadow: 0 0 0 3px rgba(43, 94, 224, 0.25);
 }
 
 .restock-dirty {
@@ -726,7 +726,7 @@
 }
 
 .cat-dot--ambient {
-  background: #2563eb;
+  background: #3874ff;
 }
 
 .restock-table--summary .cell-pct {
@@ -844,7 +844,7 @@
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, #0969da, #54aeff);
+  background: linear-gradient(90deg, #3874ff, #5a7bff);
 }
 
 .restock-kpi-value {
@@ -958,8 +958,8 @@
 }
 
 .dash-kpi-icon--blue {
-  color: #0969da;
-  background: #ddf4ff;
+  color: #3874ff;
+  background: #e9f0ff;
 }
 
 .dash-kpi-icon--green {
@@ -1054,11 +1054,11 @@
 }
 
 .dash-sort select:hover {
-  border-color: #0969da;
+  border-color: #3874ff;
 }
 
 .dash-sort select:focus-visible {
-  outline: 2px solid #0969da;
+  outline: 2px solid #3874ff;
   outline-offset: 1px;
 }
 
@@ -1071,8 +1071,8 @@
 }
 
 .dash-sort option:checked {
-  background: #ddf4ff linear-gradient(0deg, #ddf4ff, #ddf4ff);
-  color: #0a3069;
+  background: #e9f0ff linear-gradient(0deg, #e9f0ff, #e9f0ff);
+  color: #1e338d;
   font-weight: 600;
 }
 
@@ -1120,7 +1120,7 @@
   height: 100%;
   width: var(--w, 0%);
   border-radius: 4px;
-  background: linear-gradient(90deg, #0969da, #54aeff);
+  background: linear-gradient(90deg, #3874ff, #5a7bff);
 }
 
 .cat-bar-sub {
@@ -1186,7 +1186,7 @@
 /* loading skeleton keeps the dashboard height so the page does not collapse */
 .dash-loading { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
 .dash-loading-head { display: flex; align-items: center; gap: 8px; color: #57606a; font-size: 12px; }
-.dash-spinner { width: 12px; height: 12px; border: 2px solid #d0d7de; border-top-color: #1f6feb; border-radius: 50%; display: inline-block; animation: dash-spin 0.8s linear infinite; }
+.dash-spinner { width: 12px; height: 12px; border: 2px solid #d0d7de; border-top-color: #3874ff; border-radius: 50%; display: inline-block; animation: dash-spin 0.8s linear infinite; }
 @keyframes dash-spin { to { transform: rotate(360deg); } }
 .dash-skeleton-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .dash-skeleton-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
