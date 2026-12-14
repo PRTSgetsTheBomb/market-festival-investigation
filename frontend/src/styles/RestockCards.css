@@ -325,13 +325,6 @@
   white-space: nowrap;
 }
 
-/* 单件进价是参考值，不是要扫读的主数字，压一档并降饱和度 */
-.sku-money-cell--unit .sku-money-value {
-  font-size: 15px;
-  font-weight: 600;
-  color: #6e7781;
-}
-
 .sku-money-cell--rev .sku-money-value {
   color: #1f6feb;
 }
