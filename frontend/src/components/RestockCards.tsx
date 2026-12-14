@@ -224,33 +224,48 @@ export default function RestockCards({ rows, historyYears, groups, sortLabel, on
                                         )}
                                     </div>
 
+                                    {/* 五个数字一行放不下（300px 卡片的内容区只有 268px，18px × 5 组要 318px），
+                                        拆两行但保持原顺序：units → unit cost → total cost → unit price → revenue */}
                                     <div className="sku-money">
-                                        <div className="sku-money-cell sku-money-cell--units">
-                                            <span className="sku-money-value">{num(r.order_qty)}</span>
-                                            <span className="sku-money-label">units</span>
+                                        <div className="sku-money-row">
+                                            <div className="sku-money-cell sku-money-cell--units">
+                                                <span className="sku-money-value">{num(r.order_qty)}</span>
+                                                <span className="sku-money-label">units</span>
+                                            </div>
+                                            <div className="sku-money-cell sku-money-cell--unit">
+                                                <span className="sku-money-value">
+                                                    {r.unit_price == null ? '—' : `$${r.unit_price.toFixed(2)}`}
+                                                </span>
+                                                <span className="sku-money-label">unit cost</span>
+                                            </div>
+                                            <div className="sku-money-cell sku-money-cell--cost">
+                                                <span
+                                                    className="sku-money-value"
+                                                    title={
+                                                        r.cost == null
+                                                            ? 'No usable purchase price for this line, so it is excluded from the cost total.'
+                                                            : undefined
+                                                    }
+                                                >
+                                                    {money(r.cost)}
+                                                </span>
+                                                <span className="sku-money-label">total cost</span>
+                                            </div>
                                         </div>
-                                        <div className="sku-money-cell sku-money-cell--unit">
-                                            <span className="sku-money-value">
-                                                {r.unit_price == null ? '—' : `$${r.unit_price.toFixed(2)}`}
-                                            </span>
-                                            <span className="sku-money-label">unit cost</span>
-                                        </div>
-                                        <div className="sku-money-cell sku-money-cell--cost">
-                                            <span
-                                                className="sku-money-value"
-                                                title={
-                                                    r.cost == null
-                                                        ? 'No usable purchase price for this line, so it is excluded from the cost total.'
-                                                        : undefined
-                                                }
-                                            >
-                                                {money(r.cost)}
-                                            </span>
-                                            <span className="sku-money-label">total cost</span>
-                                        </div>
-                                        <div className="sku-money-cell sku-money-cell--rev">
-                                            <span className="sku-money-value">{money(r.revenue)}</span>
-                                            <span className="sku-money-label">revenue</span>
+                                        <div className="sku-money-row">
+                                            <div className="sku-money-cell sku-money-cell--price">
+                                                <span
+                                                    className="sku-money-value"
+                                                    title="Shelf price per unit (product.SalesPrice1)."
+                                                >
+                                                    {r.retail_price == null ? '—' : `$${r.retail_price.toFixed(2)}`}
+                                                </span>
+                                                <span className="sku-money-label">unit price</span>
+                                            </div>
+                                            <div className="sku-money-cell sku-money-cell--rev">
+                                                <span className="sku-money-value">{money(r.revenue)}</span>
+                                                <span className="sku-money-label">revenue</span>
+                                            </div>
                                         </div>
                                     </div>
 

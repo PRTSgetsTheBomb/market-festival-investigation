@@ -311,16 +311,20 @@
 }
 
 /* money-first card: units / cost / revenue 同级并排，三个数回答"订多少、花多少、卖多少" */
-/* 四格：units → unit cost → total cost → revenue。
-   300px 宽的卡片内容区只有 268px，所以 gap 与字号都比三格时收了一档，
-   否则 20px 的四组数字会溢出（18px × 4 组 + 3×14px ≈ 250px） */
+/* 五个数字一行放不下（300px 卡片的内容区只有 268px，18px × 5 组要 318px），
+   所以拆两行：数量 + 成本 / 单价 + 收入。字号保持 18px，不为了塞进一行而缩小 */
 .sku-money {
   display: flex;
-  gap: 14px;
+  flex-direction: column;
+  gap: 10px;
+}
+.sku-money-row {
+  display: flex;
+  gap: 18px;
   align-items: baseline;
-  /* 千位以上（$13,170）会挤，宁可换行也不让它溢出卡片 */
+  /* 千位以上（$13,170）宁可换行，也不溢出卡片 */
   flex-wrap: wrap;
-  row-gap: 8px;
+  row-gap: 6px;
 }
 
 .sku-money-cell--units .sku-money-value {
