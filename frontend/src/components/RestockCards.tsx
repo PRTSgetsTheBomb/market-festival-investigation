@@ -104,11 +104,6 @@ function Flags({ row, historyYears }: { row: ForecastRow; historyYears: number }
                     last year basis
                 </span>
             )}
-            {row.price_check === 'unverified' && (
-                <span className="sku-chip sku-chip--warn" title="The purchase price is above the retail price, so the cost is left out of the total.">
-                    check price
-                </span>
-            )}
         </>
     )
 }
@@ -204,7 +199,11 @@ export default function RestockCards({ rows, historyYears, groups, sortLabel, on
 
                         <div className="sku-grid">
                             {list.map((r) => (
-                                <article key={r.product_code} id={`sku-card-${r.product_code}`} className="sku-card">
+                                <article
+                                    key={r.product_code}
+                                    id={`sku-card-${r.product_code}`}
+                                    className={r.price_check === 'unverified' ? 'sku-card is-price-warn' : 'sku-card'}
+                                >
                                     <div className="sku-card-head">
                                         <Thumb row={r} />
                                         <div className="sku-card-title">
@@ -214,6 +213,15 @@ export default function RestockCards({ rows, historyYears, groups, sortLabel, on
                                                 {cleanCategory(r.category) ? ` · ${cleanCategory(r.category)}` : ''}
                                             </p>
                                         </div>
+                                        {/* 进价高于零售价时成本不进汇总，卡片上要能一眼看出来 */}
+                                        {r.price_check === 'unverified' && (
+                                            <span
+                                                className="sku-card-price-warn"
+                                                title="The purchase price on file is above the retail price — usually a carton price entered as a unit price. Cost, revenue and profit are left out of the totals for this line."
+                                            >
+                                                check price
+                                            </span>
+                                        )}
                                     </div>
 
                                     <div className="sku-money">
@@ -228,7 +236,16 @@ export default function RestockCards({ rows, historyYears, groups, sortLabel, on
                                             <span className="sku-money-label">unit cost</span>
                                         </div>
                                         <div className="sku-money-cell sku-money-cell--cost">
-                                            <span className="sku-money-value">{money(r.cost)}</span>
+                                            <span
+                                                className="sku-money-value"
+                                                title={
+                                                    r.cost == null
+                                                        ? 'No usable purchase price for this line, so it is excluded from the cost total.'
+                                                        : undefined
+                                                }
+                                            >
+                                                {money(r.cost)}
+                                            </span>
                                             <span className="sku-money-label">total cost</span>
                                         </div>
                                         <div className="sku-money-cell sku-money-cell--rev">

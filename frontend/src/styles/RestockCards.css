@@ -124,6 +124,26 @@
   align-items: flex-start;
 }
 
+/* 进价高于零售价（多半是整箱价被当成单件价）的卡片：边框染色 + 头部徽章，
+   这类行的成本不进汇总，卡片上要能一眼认出来，否则只会看到 total cost 是个 — */
+.sku-card.is-price-warn {
+  border-color: #f0c4b8;
+  background: #fffdfc;
+}
+.sku-card-price-warn {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 7px;
+  border: 1px solid #f0c4b8;
+  border-radius: 999px;
+  background: #fdf1ed;
+  color: #a63d21;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
 .sku-thumb {
   display: grid;
   place-items: center;
@@ -161,6 +181,8 @@
 }
 
 .sku-card-title {
+  /* 占满剩余宽度，头部徽章（check price）才能稳定贴在右上角 */
+  flex: 1;
   min-width: 0;
   padding-top: 1px;
 }
