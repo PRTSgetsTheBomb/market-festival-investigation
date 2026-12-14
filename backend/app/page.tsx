@@ -11,7 +11,7 @@ export default function Home() {
     return (
         <main>
             <h1>Market Analysis API</h1>
-            <p>Data Snapshot: 2023-12-01 to 2026-10-22 (prod_20261023)</p>
+            <p>Data Snapshot: 2022-12-01 to 2026-10-22 (prod_20261023)</p>
             <ul>
                 {endpoints.map(([url, label]) => (
                     <li key={url}>

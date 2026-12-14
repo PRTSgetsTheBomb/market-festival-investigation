@@ -63,33 +63,26 @@ DB_NAME=prod_20261023
 | `GET /api/baseline` | `holiday` 必填，`biz_group` 选填 | 节期之前 28 天的日均销售额 `base`（已剔除其他节日的 during 日），只用来画参考虚线 |
 | `GET /api/comparison` | `holiday` 必填，`yr` 选填 | 各业务组的星期对齐指数 `idx`（1.00 为常态） |
 | `GET /api/top-products` | `holiday` 必填，`yr` 选填（默认 2024），`limit` 选填（1–100，默认 20） | 按 `uplift` 降序的爆款商品，`category` 经 `c_category_map` 映射成与 Category index 同一套 `biz_group` |
-| `GET /api/forecast` | `holiday`、`target_yr` 必填；`growth`、`min_amount`、`limit`、`sort`、`dir` 选填；`pack` 选填（临时预览用的人工箱规，`code:unit,code:unit`，最多 200 条） | 按节日预测备货量、成本与毛利。箱规优先级：`pack` > `c_pack_override` 表 > 供应商报价。窗口日期由 `backend/lib/holidays.ts` 的规则推（农历 / 固定日 / 第几个星期几 / 复活节 / 圣诞）；AFL Grand Final 由联盟每年公布、没有法定规则，按「9 月最后一个星期五」推（与 2023–2026 的实际日期一致），并在 `meta.window.estimated` 标记，其余节日不带该字段 | 
-| `GET /api/pack-override` | 无 | 列出所有长期保存的人工箱规 |
-| `PUT /api/pack-override` | `code`、`unit` 必填，`note` 选填 | 新增或覆盖某个 SKU 的每箱件数，写入 `c_pack_override` |
-| `DELETE /api/pack-override` | `code` 必填 | 删除该 SKU 的人工箱规，回落到供应商报价 |
+| `GET /api/forecast` | `holiday`、`target_yr` 必填；`growth`、`min_amount`、`limit`、`sort`、`dir`、`biz_group`、`all` 选填 | 按节日预测备货量、成本与毛利。**全部按件下单**：箱规不参与任何计算，单价直接用 `product.LastOrderPrice`。窗口日期由 `backend/lib/holidays.ts` 的规则推（农历 / 固定日 / 第几个星期几 / 复活节 / 圣诞）；AFL Grand Final 由联盟每年公布、没有法定规则，按「9 月最后一个星期五」推（与 2023–2026 的实际日期一致），并在 `meta.window.estimated` 标记，其余节日不带该字段 |
 
 参数白名单，不在表内直接 400：
 
 - `holiday`：Easter、Zhongqiu、Lunar New Year、Christmas & New Year、AFL Grand Final、Duanwu、Yuanxiao、Australia Day、Anzac Day、Melbourne Cup、Mothers Day
 - `biz_group`：Asian Grocery、Baby、Bakery & Festive、Fresh & Frozen、Health & Supplements、Household、In-store Food & Wholesale、Manual Price、Personal Care、Snacks Drinks Liquor
-- `pack`：`商品编码:每箱件数`，件数须为 2–240 的整数；为空表示该 SKU 按件下单
-- `unit`：2–240 的整数（1 没有意义 —— 按件下单就是不填箱规）
-- `code`：1–20 位字母、数字、`_`、`-`
 - `yr`：2023 – 2026
+- `target_yr`：2024 – 2028
 
-### 人工箱规表 `c_pack_override`
+### 为什么没有箱规
 
-供应商报价里约 2.5% 的 SKU 拿不到箱规，而报价历史、采购行 `QtyDescription`、`Price ÷ CalculatedBuyingPrice` 三者互相矛盾（一致率仅 16–44%），不能自动推断，只能人工确认一次后长期复用。
+早期版本按整箱取整下单，并做过一套「人工箱规」表（`c_pack_override`）。现在**整条链路已删除**：供应商报价里约 2.5% 的 SKU 拿不到箱规，而报价历史、采购行 `QtyDescription`、`Price ÷ CalculatedBuyingPrice` 三者互相矛盾（一致率仅 16–44%），无法自动推断；人工维护的成本又高于收益。改为一律按件下单，代价是若某次进货是整箱价且低于零售价，成本会被低估（已知盲区，靠 `price_check='unverified'` 把这类行剔出金额汇总）。
 
-- 建表语句：[backend/scripts/pack-override.sql](backend/scripts/pack-override.sql)，在 Workbench 里跑一遍即可（已在 `prod_20261023` 执行）
-- 写入前端的 Restock plan 页：箱规列的输入框失焦即 `PUT`，清空即 `DELETE`，成功后自动重取预测
-- 存在数据库而不是 localStorage，因此换浏览器、换机器、换节日都生效
+数据库里的 `c_pack_override` 表保留未删，代码已不再读写。
 
 ### Restock plan 的两种视图
 
-Restock plan 页默认是**卡片墙**（`Cards`）：一个 SKU 一张卡，按业务组分区。卡片只留四个下单要看的数（件数 / 箱数 / 进货金额 / 毛利），历史销量缩成一行小字，标记只在需要处理时才出现（`per unit`、`check price`、`manual pack`），每张卡都是 300px 起跳、1440 宽排 4 列。卡片可用右上角的 `Sort` 按 *biggest spend / most units / most profit / best margin / most cartons / name A–Z* 排序，旁边的 ↑↓ 切换升降序。排序在服务端做（`limit` 是按新口径取 Top-N 而不是只把已显示的 100 条重排），卡片和分区的顺序都直接用接口返回的顺序，所以一次排序只会更新一次画面。需要改箱规、看货架价或按任意列排序时切到 `Table`，表格的列冻结与固定表头都在——两个视图共用同一个排序口径，切来切去不会换顺序。
+Restock plan 页默认是**卡片墙**（`Cards`）：一个 SKU 一张卡，按业务组分区。卡片只留三个下单要看的数（件数 / 进货金额 / 毛利），历史销量缩成一行小字，标记只在需要处理时才出现（`check price`、`low sample`、`outlier`），每张卡都是 300px 起跳、1440 宽排 4 列。卡片可用右上角的 `Sort` 按 *biggest spend / most units / most profit / best margin / name A–Z* 排序，旁边的 ↑↓ 切换升降序。排序在服务端做（`limit` 是按新口径取 Top-N 而不是只把已显示的 100 条重排），卡片和分区的顺序都直接用接口返回的顺序，所以一次排序只会更新一次画面。要看货架价或按任意列排序时切到 `Table`，表格的列冻结与固定表头都在——两个视图共用同一个排序口径，切来切去不会换顺序。
 
-**刷新不会丢位置**：页签、Restock 的筛选条件（节日 / 目标年 / 增长 / 最小金额 / 显示条数）和滚动位置都存在 `sessionStorage`，按 F5 会回到原来看的地方。重新取数时旧结果保持挂载（只浮一个 `Refreshing the forecast…` 提示），所以改箱规、点 `Inspect` 都不会把页面弹回顶部。
+**刷新不会丢位置**：页签、Restock 的筛选条件（节日 / 目标年 / 增长 / 最小金额 / 显示条数）和滚动位置都存在 `sessionStorage`，按 F5 会回到原来看的地方。重新取数时旧结果保持挂载（只浮一个 `Refreshing the forecast…` 提示），所以点 `Inspect` 不会把页面弹回顶部。
 
 **产品图片**：`product.ImageLoadPath` 存的是 `/images/<guid>_blob`，文件本身在门店的 POS 机上，数据库里没有，所以默认显示品类色块 + 商品名首字母。要显示真图，在 `frontend/.env.local` 里加：
 
@@ -119,7 +112,7 @@ bash backend/scripts/smoke.sh http://localhost:3001
 校验通过的标准：
 
 - 行数：1,391 / 约 11,000
-- 日期范围：2023-01-01 → 2026-10-22
+- 日期范围：2023-01-01 → 2026-10-22（导出 SQL 带了这个下界；库里其实从 2022-12-01 起，共 1,422 行。要全量就去掉 `01-extract.sql` 里的日期下界，标准随之变成 1,422 / 31+365+366+365+295）
 - 每年天数：365 / 366 / 365 / 295
 - 日级合计 = 品类级合计（差异 0）
 - 无「未分类」品类
@@ -127,7 +120,9 @@ bash backend/scripts/smoke.sh http://localhost:3001
 
 ## 数据快照
 
-API 服务的库为 `prod_20261023`，覆盖 2023-12-01 → 2026-10-22。
+API 服务的库为 `prod_20261023`，覆盖 **2022-12-01 → 2026-10-22**（`c_daily_store` 1,422 行，`c_daily_sku` 533.8 万行，两者起点一致）。
+
+圣诞窗口是 11-26 → 01-22（lead 28 + 节期 9 + trail 21 = 58 天），2022 年那次从 11-26 起算、比数据起点早 5 天，窗口不完整，所以 `c_calendar` / `c_sku_lift` 里圣诞只有 2023–2025 三年。这不是缺数据，是完整性检查主动排除的。
 
 ## 特别鸣谢
 

@@ -288,12 +288,6 @@
   color: #a63d21;
 }
 
-.sku-chip--ok {
-  border-color: #b7e0c6;
-  background: #effaf2;
-  color: #14713a;
-}
-
 /* money-first card: units / cost / revenue 同级并排，三个数回答"订多少、花多少、卖多少" */
 .sku-money {
   display: flex;

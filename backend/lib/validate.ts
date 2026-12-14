@@ -1,5 +1,3 @@
-import { WEBPACK_LAYERS } from "next/dist/lib/constants"
-
 // 定义允许的节假日白名单，镜像数据库里的真实数据
 // as const 保证这些值是不可变的字面量类型
 export const HOLIDAYS = [
@@ -91,56 +89,8 @@ export function readLimit(v: string | null, def = 20, max = 100): number {
 }
 
 /**
- * 人工填写的箱规覆盖：`code:unit,code:unit`。
- * 报价表里的箱规有 2.5% 不可用，且与采购历史、QtyDescription 互相矛盾（一致率 16–44%），
- * 所以不做任何推测，只接受人工输入。上限 200 条，避免 URL 过长。
+ * 备货目标年份：允许超出历史年份，以便预测下一年
  */
-export const PACK_OVERRIDE_MAX = 200
-
-function parsePackCode(code: string): string {
-    if (!/^[A-Za-z0-9_-]{1,20}$/.test(code)) {
-        throw new HttpError(400, `bad product code: ${code}`)
-    }
-    return code
-}
-
-function parsePackUnit(unit: string | number): number {
-    const n = Number(unit)
-    if (!Number.isInteger(n) || n < 2 || n > 240) {
-        throw new HttpError(400, `pack size must be 2...240`)
-    }
-    return n
-}
-
-/** 单个 SKU 的箱规入参校验，供 PUT / DELETE 使用 */
-export function readPackCode(v: string | null): string {
-    if (!v) throw new HttpError(400, 'code is required')
-    return parsePackCode(v)
-}
-
-export function readPackUnit(v: string | null): number {
-    if (!v) throw new HttpError(400, 'unit is required')
-    return parsePackUnit(v)
-}
-
-export function readPackOverrides(v: string | null): Map<string, number> {
-    const out = new Map<string, number>()
-    if (!v) return out
-    const pairs = v.split(',')
-    if (pairs.length > PACK_OVERRIDE_MAX) {
-        throw new HttpError(400, `too many pack overrides (max ${PACK_OVERRIDE_MAX})`)
-    }
-    for (const pair of pairs) {
-        const [code, unit, ...rest] = pair.split(':')
-        if (!code || !unit || rest.length > 0) {
-            throw new HttpError(400, `bad pack override: ${pair}`)
-        }
-        out.set(parsePackCode(code), parsePackUnit(unit))
-    }
-    return out
-}
-
-// 备货目标年份：允许超出历史年份，以便预测下一年
 const TARGET_YEARS = [2024, 2025, 2026, 2027, 2028] as const
 export function readTargetYear(v: string | null, def = 2027): number {
     if(!v) return def
@@ -173,8 +123,8 @@ export function readMinAmount(v: string | null, def = 100): number {
 
 // 备货明细的排序字段白名单；hist_YYYY 表示某个历史年度的窗口销量
 const SORTS = [
-    'code', 'name', 'biz_group', 'quantile', 'order_qty', 'pack_unit',
-    'packs', 'unit_price', 'cost', 'retail_price', 'revenue', 'gross_profit',
+    'code', 'name', 'biz_group', 'quantile', 'order_qty',
+    'unit_price', 'cost', 'retail_price', 'revenue', 'gross_profit',
     'margin', 'actual_qty',
 ] as const
 export function readSort(v: string | null, def = 'order_qty'): string {

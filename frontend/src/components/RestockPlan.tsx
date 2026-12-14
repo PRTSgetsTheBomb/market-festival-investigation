@@ -49,6 +49,8 @@ interface State {
     meta: ForecastMeta | null
     loading: boolean
     error: string | null
+    /** 这份结果属于哪组参数；换节日/年份/品类后 key 就对不上，meta 视为过期 */
+    key: string | null
 }
 
 function toCsv(rows: ForecastRow[], meta: ForecastMeta): string {
@@ -140,33 +142,11 @@ export default function RestockPlan() {
     const [draft, setDraft] = useState<Params>(applied)
     const [nonce, setNonce] = useState(0)
     const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'cost', dir: 'desc' })
-    const [state, setState] = useState<State>({ rows: [], meta: null, loading: true, error: null })
-    const [overrides, setOverrides] = useState<Record<string, number>>({})
-    const [packError, setPackError] = useState<string | null>(null)
-    // 写入失败时用它强制重挂载输入框，把单元格恢复成数据库里的真实值
-    const [packRevision, setPackRevision] = useState(0)
+    const [state, setState] = useState<State>({ rows: [], meta: null, loading: true, error: null, key: null })
     // 默认卡片墙（店长看图看金额），要看单价/毛利明细时切表格
     const [view, setView] = useState<'cards' | 'table'>('cards')
     // 导出全量 CSV 时要补一次请求，期间按钮显示 Preparing…
     const [exporting, setExporting] = useState(false)
-
-    // 人工箱规存在数据库 c_pack_override 里：供应商报价有 2.5% 的 SKU 拿不到箱规，
-    // 而报价历史、采购行描述、单价÷成本三者互相矛盾（一致率 16–44%），不能自动推断，只能人工确认一次后复用。
-    const loadPacks = () =>
-        api.packOverrides
-            .list()
-            .then((res) => {
-                const next: Record<string, number> = {}
-                for (const row of res.data) next[row.product_code] = row.pack_unit
-                setOverrides(next)
-            })
-            .catch(() => {
-                // 读不到列表不影响预测：forecast 内部同样会应用数据库里的箱规
-            })
-
-    useEffect(() => {
-        void loadPacks()
-    }, [])
 
     // 记住筛选条件，刷新后还在同一个视图上
     useEffect(() => {
@@ -244,6 +224,9 @@ export default function RestockPlan() {
 
     useEffect(() => {
         let cancelled = false
+        // 只认影响 history_years 的三个参数：改排序/条数/售出率时 meta 依然有效，
+        // 不该把回测图也一起打回加载态
+        const key = `${applied.holiday}|${applied.targetYr}|${applied.category}`
         setState((prev) => ({ ...prev, loading: true, error: null }))
         api
             .forecast(
@@ -259,33 +242,16 @@ export default function RestockPlan() {
             )
             .then((res) => {
                 if (cancelled) return
-                setState({ rows: res.data, meta: res.meta as unknown as ForecastMeta, loading: false, error: null })
+                setState({ rows: res.data, meta: res.meta as unknown as ForecastMeta, loading: false, error: null, key })
             })
             .catch((e: unknown) => {
                 if (cancelled) return
-                setState({ rows: [], meta: null, loading: false, error: e instanceof Error ? e.message : 'Unknown error' })
+                setState({ rows: [], meta: null, loading: false, error: e instanceof Error ? e.message : 'Unknown error', key: null })
             })
         return () => {
             cancelled = true
         }
     }, [applied, nonce, sort])
-
-    const reportPackError = (e: unknown) => {
-        setPackError(e instanceof Error ? e.message : 'Could not save the pack size')
-        setPackRevision((v) => v + 1)
-        void loadPacks()
-        setNonce((n) => n + 1)
-    }
-
-    const resetPacks = () => {
-        const codes = Object.keys(overrides)
-        if (codes.length === 0) return
-        setPackError(null)
-        setOverrides({})
-        Promise.all(codes.map((code) => api.packOverrides.remove(code)))
-            .then(() => setNonce((n) => n + 1))
-            .catch(reportPackError)
-    }
 
     const setParams = (next: Params) => setDraft(next)
     const params = draft
@@ -307,7 +273,11 @@ export default function RestockPlan() {
     // 于是 meta.backtest 恒为 null、Forecast vs Actual 永远不显示。
     // 改成用「最近一个完整周期」跑同一套模型：history_years 里的最大年一定窗口完整，
     // 以它为 target 再请求一次，就能拿到该周期的 actual_qty 做对照。
-    const historyYears = meta?.history_years ?? []
+    // metaFresh：meta 是否属于当前参数。换节日/年份/品类后 meta 还是上一次的，
+    // 若拿它的 history_years 去跑回测，就会用「旧年份 + 新节日」发出一次白跑的请求，
+    // 结果回来又立刻被下一次覆盖。所以旧 meta 期间不推 btYear，等新 meta 到齐再发。
+    const metaFresh = state.meta != null && state.key === `${applied.holiday}|${applied.targetYr}|${applied.category}`
+    const historyYears = metaFresh ? state.meta?.history_years ?? [] : []
     const btYear = historyYears.length > 0 ? Math.max(...historyYears) : null
     const btKey =
         meta && btYear != null ? `${applied.holiday}|${applied.category}|${btYear}` : null
@@ -400,7 +370,6 @@ export default function RestockPlan() {
                         sort.key,
                         sort.dir,
                         applied.category === 'all' ? undefined : applied.category,
-                        undefined,
                         true,
                     )
                 ).data
@@ -537,20 +506,6 @@ export default function RestockPlan() {
                     </div>
                 </div>
 
-                {Object.keys(overrides).length > 0 && (
-                    <p className="restock-packs">
-                        {Object.keys(overrides).length} pack size
-                        {Object.keys(overrides).length === 1 ? '' : 's'} saved to the database, applied to every holiday.{' '}
-                        <button type="button" className="restock-link" onClick={resetPacks}>
-                            Reset to the supplier quotes
-                        </button>
-                    </p>
-                )}
-                {packError && (
-                    <p className="restock-packs restock-packs--error" role="alert">
-                        {packError}
-                    </p>
-                )}
             </div>
 
             {state.error && <div className="error-message">{state.error}</div>}
@@ -815,7 +770,7 @@ export default function RestockPlan() {
                                 </thead>
                                 <tbody>
                                     {state.rows.map((r, i) => (
-                                        <tr key={`${r.product_code}-${packRevision}`}>
+                                        <tr key={r.product_code}>
                                             <td>{i + 1}</td>
                                             <td>{r.product_code}</td>
                                             <td><span className="sku-name">{r.name ?? '—'}</span></td>
@@ -843,13 +798,8 @@ export default function RestockPlan() {
                                                     </span>
                                                 )}
                                                 {r.price_check === 'unverified' && (
-                                                    <span className="restock-badge restock-badge-price" title="Unit cost still exceeds the retail price after dividing by pack size; cost is left out of the total">
+                                                    <span className="restock-badge restock-badge-price" title="Purchase price is above the retail price, so the cost is left out of the total">
                                                         price?
-                                                    </span>
-                                                )}
-                                                {r.price_check === 'fixed' && (
-                                                    <span className="restock-badge restock-badge-price" title="Unit cost was divided by the pack size because the stored price looked like a carton price">
-                                                        price adj.
                                                     </span>
                                                 )}
                                             </td>

@@ -1,9 +1,14 @@
 import { q } from './db'
-import { loadPackOverrideMap } from './queries'
 import { buildWindow, type Window } from './holidays'
 
-/** 用户确认的分析范围：2023.12 – 2026.10（节点数据的实际覆盖）。 */
-export const HISTORY_START = '2023-12-01'
+/**
+ * 可用历史区间 = 库里真实的覆盖范围（c_daily_store / c_daily_sku 都是 2022-12-01 起，1,422 行）。
+ * 这里放数据的真实起点，而不是「能用的最早一年」：窗口是否可用由下面的完整性检查
+ * （d_window_start >= HISTORY_START && d_window_end <= HISTORY_END）决定。
+ * 例：圣诞窗口是 11-26 → 01-22，2022 那次从 11-26 起算、比数据早 5 天，
+ * 完整性检查会自然把它排除，因此实际可用历史年仍从 2023 起 —— 与 c_calendar / c_sku_lift 一致。
+ */
+export const HISTORY_START = '2022-12-01'
 export const HISTORY_END = '2026-10-22'
 
 export interface ForecastParams {
@@ -20,8 +25,6 @@ export interface ForecastParams {
     bizGroup?: string
     /** true = 返回全部行（导出 CSV 用）；默认按 limit 截断 */
     all?: boolean
-    /** 人工填写的箱规，优先于报价表 */
-    packOverrides?: Map<string, number>
 }
 
 export interface HistYear {
@@ -39,8 +42,6 @@ export interface ForecastRow {
     base_qty: number
     predicted_qty: number
     order_qty: number
-    pack_unit: number | null
-    packs: number | null
     unit_price: number | null
     cost: number | null
     retail_price: number | null
@@ -54,9 +55,7 @@ export interface ForecastRow {
     gross_profit: number | null
     /** 毛利率 = gross_profit ÷ revenue，与 GST 口径无关（分子分母同basis） */
     margin: number | null
-    price_check: 'ok' | 'fixed' | 'unverified'
-    /** 箱规来源：quote = 报价表，manual = 人工填写，none = 按件下单 */
-    pack_source: 'quote' | 'manual' | 'none'
+    price_check: 'ok' | 'unverified'
     /** POS 图片相对路径，前端拼 IMAGE_BASE 后使用；为空表示这个 SKU 没有图片 */
     image: string | null
     confidence: 'high' | 'low'
@@ -177,54 +176,6 @@ async function windowQty(start: string, end: string): Promise<Map<string, number
     return new Map(rows.map((r) => [r.code, Number(r.qty)]))
 }
 
-async function latestPacks(codes: string[]): Promise<Map<string, { unit: number | null; price: number | null }>> {
-    const out = new Map<string, { unit: number | null; price: number | null }>()
-    if (codes.length === 0) return out
-    const CHUNK = 800
-    for (let i = 0; i < codes.length; i += CHUNK) {
-        const part = codes.slice(i, i + CHUNK)
-        const rows = await q<{ code: string; unit: string | null; price: number | null }>(
-            `SELECT code, unit, price FROM (
-                SELECT ProductCode AS code, unit, Price AS price,
-                       ROW_NUMBER() OVER (
-                           PARTITION BY ProductCode
-                           ORDER BY COALESCE(LastDeliveryInvoiceDate, '2000-01-01') DESC, CreateDate DESC
-                       ) AS rn
-                  FROM supplier_quotation
-                 WHERE ProductCode IN (?)
-             ) t WHERE rn = 1`,
-            [part],
-        )
-        for (const r of rows) {
-            // unit 字段常见为箱规，但也存在 4000/9600 这类脏值；超出合理箱规范围视为无箱规
-            const raw = Number(String(r.unit ?? '').trim())
-            const unit = Number.isInteger(raw) && raw >= 2 && raw <= 240 ? raw : null
-            out.set(r.code, { unit, price: r.price == null ? null : Number(r.price) })
-        }
-    }
-    return out
-}
-
-/**
- * supplier_quotation.Price 有两种口径：单件价（≈ product.LastOrderPrice）与整箱价（≈ 单件价×箱规）。
- * 用 LastOrderPrice 做参照判断，判断不出来就返回 null，避免把金额算错。
- */
-function resolveUnitPrice(
-    quotePrice: number | null,
-    packUnit: number | null,
-    lastOrderPrice: number | null,
-): number | null {
-    if (quotePrice != null && lastOrderPrice != null && lastOrderPrice > 0) {
-        if (Math.abs(quotePrice / lastOrderPrice - 1) <= 0.2) return quotePrice
-        if (packUnit && Math.abs(quotePrice / (lastOrderPrice * packUnit) - 1) <= 0.2) {
-            return quotePrice / packUnit
-        }
-        return lastOrderPrice
-    }
-    if (quotePrice != null && lastOrderPrice == null) return quotePrice
-    return lastOrderPrice && lastOrderPrice > 0 ? lastOrderPrice : null
-}
-
 export interface Insight {
     tone: 'good' | 'info' | 'warn'
     title: string
@@ -246,7 +197,7 @@ interface InsightContext {
     groups: GroupRow[]
     rows: ForecastRow[]
     costUnverified: number
-    totals: { skus: number; order_qty: number; cost: number; cost_known_skus: number; without_pack: number }
+    totals: { skus: number; order_qty: number; cost: number; cost_known_skus: number }
     belowMin: number
     noPrice: number
     backtest: Backtest | null
@@ -344,15 +295,13 @@ function buildInsights(c: InsightContext): Insight[] {
         tone: 'warn',
         title: 'Before the purchase order is raised',
         body:
-            `${enNum(quotes)} of ${enNum(totals.skus)} SKUs have a supplier quote` +
-            (totals.without_pack > 0 ? `, and ${enNum(totals.without_pack)} have no reliable pack size so they are ordered per unit` : '') +
-            `. ` +
+            `${enNum(quotes)} of ${enNum(totals.skus)} SKUs have a supplier quote. ` +
             (c.costUnverified > 0
-                ? `${enNum(c.costUnverified)} SKUs still price above retail after dividing by pack size; they stay in the list but are excluded from the cost total, so confirm their invoice price. `
+                ? `${enNum(c.costUnverified)} SKUs still price above retail; they stay in the list but are excluded from the cost total, so confirm their invoice price. `
                 : '') +
             (historyYears.length < 3
                 ? `Only ${historyYears.length} usable cycles exist for ${c.targetYr} — every row is flagged "low sample", so treat the quantity as a planning range.`
-                : `Confirm pack sizes and prices with suppliers before the order closes.`),
+                : `Confirm prices with suppliers before the order closes.`),
     })
 
     return out
@@ -372,8 +321,6 @@ function sortValue(row: ForecastRow, key: string): number | string | null {
         case 'biz_group': return row.biz_group
         case 'quantile': return row.quantile
         case 'order_qty': return row.order_qty
-        case 'pack_unit': return row.pack_unit
-        case 'packs': return row.packs
         case 'unit_price': return row.unit_price
         case 'cost': return row.cost
         case 'retail_price': return row.retail_price
@@ -468,10 +415,6 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     for (const m of byYear.values()) for (const code of m.keys()) allCodes.add(code)
 
     const products = await loadProductMap()
-
-    // 箱规：请求里的 pack 参数（临时预览）优先于数据库里的长期值
-    const packOverrides = await loadPackOverrideMap()
-    for (const [code, unit] of params.packOverrides ?? []) packOverrides.set(code, unit)
 
     interface Cand {
         code: string
@@ -604,8 +547,6 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             base_qty: Math.round(c.base * 100) / 100,
             predicted_qty: Math.round(c.predicted * 100) / 100,
             order_qty: Math.round(order * 100) / 100,
-            pack_unit: null,
-            packs: null,
             unit_price: price,
             cost,
             retail_price: retailPrice,
@@ -617,7 +558,6 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             gross_profit: grossProfit,
             margin,
             price_check: priceCheck,
-            pack_source: 'none',
             image: c.info.image,
             confidence: c.hist.length >= 3 ? 'high' : 'low',
             // 波动保护只做标记不做修正：由店主决定是否按建议量下单
@@ -641,7 +581,6 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     const groupMap = new Map<string, GroupRow>()
     let totalQty = 0
     let totalCost = 0
-    let totalPacks = 0
     let totalRevenue = 0
     let totalProfit = 0
     let totalLeftoverCost = 0
@@ -654,7 +593,6 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
         totalLeftoverCost += r.leftover_cost ?? 0
         totalLeftoverQty += r.leftover_qty
         totalGrossRevenue += (r.retail_price ?? 0) * r.order_qty
-        totalPacks += r.packs ?? 0
         if (r.gross_profit != null && r.revenue != null) {
             totalRevenue += r.revenue
             totalProfit += r.gross_profit
@@ -723,7 +661,6 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             order_qty: Math.round(totalQty * 100) / 100,
             cost: Math.round(totalCost * 100) / 100,
             cost_known_skus: costKnown,
-            without_pack: 0,
         },
         belowMin,
         noPrice,
@@ -746,7 +683,6 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
                 skus: rows.length,
                 groups: groups.length,
                 order_qty: Math.round(totalQty * 100) / 100,
-                packs: 0,
                 cost: Math.round(totalCost * 100) / 100,
                 revenue: Math.round(totalRevenue * 100) / 100,
                 revenue_if_sold_out: Math.round(totalGrossRevenue * 100) / 100,
@@ -758,9 +694,6 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
                 profit_known_skus: profitKnownSkus,
                 cost_known_skus: costKnown,
                 cost_unverified_skus: costUnverified,
-                without_pack: 0,
-                manual_pack: 0,
-                no_pack_cost: 0,
             },
             groups,
             backtest,

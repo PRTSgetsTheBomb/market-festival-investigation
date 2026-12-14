@@ -198,16 +198,6 @@
   color: #0f766e;
 }
 
-.restock-packs {
-  margin: 10px 0 0;
-  font-size: 12px;
-  color: #666;
-}
-
-.restock-packs--error {
-  color: #b42318;
-}
-
 .restock-link {
   padding: 0;
   border: none;
@@ -1090,6 +1080,7 @@
 .dash-chart .restock-fcchart {
   margin: 0;
 }
+
 
 /* 下方两栏：汇总表（2fr）+ 侧面板（1fr） */
 .dash-grid {

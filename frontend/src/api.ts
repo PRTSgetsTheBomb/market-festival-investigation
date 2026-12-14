@@ -74,8 +74,6 @@ export interface ForecastRow {
     base_qty: number
     predicted_qty: number
     order_qty: number
-    pack_unit: number | null
-    packs: number | null
     unit_price: number | null
     cost: number | null
     retail_price: number | null
@@ -86,8 +84,7 @@ export interface ForecastRow {
     sell_through: number
     gross_profit: number | null
     margin: number | null
-    price_check: 'ok' | 'fixed' | 'unverified'
-    pack_source: 'quote' | 'manual' | 'none'
+    price_check: 'ok' | 'unverified'
     /** POS 图片相对路径（/images/<guid>_blob）；文件不在数据库里，配 VITE_IMAGE_BASE 才能加载 */
     image: string | null
     confidence: 'high' | 'low'
@@ -140,7 +137,6 @@ export interface ForecastMeta {
         skus: number
         groups: number
         order_qty: number
-        packs: number
         cost: number
         revenue: number
         revenue_if_sold_out: number
@@ -152,9 +148,6 @@ export interface ForecastMeta {
         profit_known_skus: number
         cost_known_skus: number
         cost_unverified_skus: number
-        without_pack: number
-        manual_pack: number
-        no_pack_cost: number
     }
     profit_basis?: string
     groups?: ForecastGroup[]
@@ -223,34 +216,6 @@ async function get<T>(
     return body as ApiResult<T>
 }
 
-async function send<T>(
-    method: 'PUT' | 'DELETE',
-    path: string,
-    params: Record<string, string | number | undefined>,
-): Promise<T> {
-    const qs = new URLSearchParams()
-    for (const [k, v] of Object.entries(params)) {
-        if (v !== undefined && v !== '') qs.set(k, String(v))
-    }
-    const res = await fetch(`/api${path}?${qs.toString()}`, { method })
-    const body = await res.json().catch(() => null)
-    if (!res.ok) {
-        const msg =
-            body && typeof body === 'object' && 'error' in body
-                ? String((body as { error: unknown }).error)
-                : `HTTP ${res.status}`
-        throw new Error(msg)
-    }
-    return body as T
-}
-
-export interface PackOverrideRow {
-    product_code: string
-    pack_unit: number
-    note: string | null
-    updated_at: string
-}
-
 export interface SummaryRow {
     revenue: number
     units: number
@@ -310,15 +275,9 @@ export const api = {
         sort = 'order_qty',
         dir: 'asc' | 'desc' = 'desc',
         bizGroup?: string,
-        packOverrides?: Record<string, number>,
         /** true = 不按 limit 截断，导出 CSV 用 */
         all = false,
     ) => {
-        const pack = packOverrides
-            ? Object.entries(packOverrides)
-                  .map(([code, unit]) => `${code}:${unit}`)
-                  .join(',')
-            : undefined
         return get<ForecastRow>('/forecast', {
             holiday,
             target_yr: targetYr,
@@ -329,17 +288,7 @@ export const api = {
             sort,
             dir,
             biz_group: bizGroup,
-            pack: pack || undefined,
             all: all ? 1 : undefined,
         })
-    },
-
-    /** 人工箱规存在数据库里（c_pack_override），对所有节假日、所有浏览器生效 */
-    packOverrides: {
-        list: () => get<PackOverrideRow>('/pack-override', {}),
-        set: (code: string, unit: number) =>
-            send<{ data: PackOverrideRow }>('PUT', '/pack-override', { code, unit }),
-        remove: (code: string) =>
-            send<{ data: { product_code: string; removed: boolean } }>('DELETE', '/pack-override', { code }),
     },
 }

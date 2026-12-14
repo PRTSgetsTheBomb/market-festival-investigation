@@ -105,7 +105,7 @@ function Flags({ row, historyYears }: { row: ForecastRow; historyYears: number }
                 </span>
             )}
             {row.price_check === 'unverified' && (
-                <span className="sku-chip sku-chip--warn" title="The purchase price is above retail even after dividing by the pack size, so the cost is left out of the total.">
+                <span className="sku-chip sku-chip--warn" title="The purchase price is above the retail price, so the cost is left out of the total.">
                     check price
                 </span>
             )}
@@ -235,7 +235,8 @@ export default function RestockCards({ rows, historyYears, groups, sortLabel, on
 
                                     {r.leftover_qty > 0 && (
                                         <p className="sku-leftover">
-                                            leftover {num(r.leftover_qty)} units · {money(r.leftover_cost)} tied up
+                                            sold {num(r.sold_qty)} units · leftover {num(r.leftover_qty)} units ·{' '}
+                                            {money(r.leftover_cost)}
                                         </p>
                                     )}
 
@@ -257,11 +258,6 @@ export default function RestockCards({ rows, historyYears, groups, sortLabel, on
 
                                     <p className="sku-card-flags">
                                         <Flags row={r} historyYears={historyYears} />
-                                        {r.pack_source === 'manual' && r.pack_unit && (
-                                            <span className="sku-chip sku-chip--ok" title="Pack size entered by hand and saved to the database.">
-                                                {r.pack_unit}/carton · manual
-                                            </span>
-                                        )}
                                     </p>
                                 </article>
                             ))}

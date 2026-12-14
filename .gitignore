@@ -13,3 +13,6 @@ tunnel.cmd
 /queries/
 /market-sql-da-intern/
 /load_check.py
+
+# AI 工作区记忆，不入库
+.workbuddy-ai/

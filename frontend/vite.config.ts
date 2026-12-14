@@ -25,7 +25,9 @@ export default defineConfig({
     },
     proxy: {
       '/api': {
-        target: 'http://localhost:3000',
+        // 默认打到 3000；同时跑第二份副本（比如 worktree 里改代码、
+        // Desktop 那份还占着 3000）时用 API_TARGET 指过去
+        target: process.env.API_TARGET ?? 'http://localhost:3000',
         changeOrigin: true,
       },
     },

@@ -22,13 +22,13 @@ check "$BASE/api/comparison?holiday=Zhongqiu"
 check "$BASE/api/comparison?holiday=Zhongqiu&yr=2024"
 check "$BASE/api/top-products?holiday=Zhongqiu&yr=2024&limit=5"
 check "$BASE/api/top-products?holiday=Easter&yr=2024&limit=5"
-check "$BASE/api/pack-override"
+check "$BASE/api/summary?holiday=Christmas%20%26%20New%20Year&yr=2025"
+check "$BASE/api/forecast?holiday=Christmas%20%26%20New%20Year&target_yr=2027&limit=5"
 
 echo
 echo "negative tests (expect 400):"
 check "$BASE/api/yoy?holiday=Chuseok"
 check "$BASE/api/comparison?holiday=Easter&yr=2019"
 check "$BASE/api/top-products?holiday=Easter&limit=999"
-check "$BASE/api/pack-override?code=000377&unit=1" PUT
-check "$BASE/api/pack-override?unit=15" PUT
-check "$BASE/api/pack-override" DELETE
+check "$BASE/api/summary?holiday=Easter"
+check "$BASE/api/forecast?holiday=Easter&target_yr=2030"
