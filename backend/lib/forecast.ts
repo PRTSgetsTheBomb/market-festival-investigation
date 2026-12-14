@@ -374,7 +374,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     if (historyYears.length === 0) {
         return {
             data: [],
-            meta: { holiday, target_yr: targetYr, supported: false, reason: 'no complete history window in 2023.12–2026.10', window: target },
+            meta: { holiday, target_yr: targetYr, supported: false, reason: `no complete history window in ${HISTORY_START} – ${HISTORY_END}`, window: target },
         }
     }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
     api,
     BIZ_GROUPS,
@@ -143,6 +143,9 @@ export default function RestockPlan() {
     const [nonce, setNonce] = useState(0)
     const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'cost', dir: 'desc' })
     const [state, setState] = useState<State>({ rows: [], meta: null, loading: true, error: null, key: null })
+    // 回测目标年只由「节日 + 历史年份」决定，与 category 无关。缓存一份，
+    // 切品类时不必等主 forecast 回来就能算出 btKey，让两次请求并行发出。
+    const historyCache = useRef(new Map<string, number[]>())
     // 默认卡片墙（店长看图看金额），要看单价/毛利明细时切表格
     const [view, setView] = useState<'cards' | 'table'>('cards')
     // 导出全量 CSV 时要补一次请求，期间按钮显示 Preparing…
@@ -227,6 +230,7 @@ export default function RestockPlan() {
         // 只认影响 history_years 的三个参数：改排序/条数/售出率时 meta 依然有效，
         // 不该把回测图也一起打回加载态
         const key = `${applied.holiday}|${applied.targetYr}|${applied.category}`
+        const historyKey = `${applied.holiday}|${applied.targetYr}`
         setState((prev) => ({ ...prev, loading: true, error: null }))
         api
             .forecast(
@@ -242,7 +246,10 @@ export default function RestockPlan() {
             )
             .then((res) => {
                 if (cancelled) return
-                setState({ rows: res.data, meta: res.meta as unknown as ForecastMeta, loading: false, error: null, key })
+                const meta = res.meta as unknown as ForecastMeta
+                const years = meta?.history_years ?? []
+                if (years.length > 0) historyCache.current.set(historyKey, years)
+                setState({ rows: res.data, meta, loading: false, error: null, key })
             })
             .catch((e: unknown) => {
                 if (cancelled) return
@@ -277,10 +284,13 @@ export default function RestockPlan() {
     // 若拿它的 history_years 去跑回测，就会用「旧年份 + 新节日」发出一次白跑的请求，
     // 结果回来又立刻被下一次覆盖。所以旧 meta 期间不推 btYear，等新 meta 到齐再发。
     const metaFresh = state.meta != null && state.key === `${applied.holiday}|${applied.targetYr}|${applied.category}`
-    const historyYears = metaFresh ? state.meta?.history_years ?? [] : []
+    // 回测目标年只由节日 + targetYr 的历史年份决定，与 category 无关。
+    // 切品类时 meta 还是旧的（metaFresh=false），此时从缓存取年份就能立刻算出 btKey，
+    // 让回测请求和主 forecast 并行出发；只有换节日/目标年缓存未命中时才等主请求。
+    const cachedHistory = historyCache.current.get(`${applied.holiday}|${applied.targetYr}`) ?? []
+    const historyYears = metaFresh ? state.meta?.history_years ?? [] : cachedHistory
     const btYear = historyYears.length > 0 ? Math.max(...historyYears) : null
-    const btKey =
-        meta && btYear != null ? `${applied.holiday}|${applied.category}|${btYear}` : null
+    const btKey = btYear != null ? `${applied.holiday}|${applied.category}|${btYear}` : null
     const [bt, setBt] = useState<{ key: string; yr: number; rows: ForecastRow[] } | null>(null)
 
     useEffect(() => {
@@ -324,6 +334,9 @@ export default function RestockPlan() {
     const chartYear = hasActuals ? applied.targetYr : btReady ? bt.yr : (bt?.yr ?? null)
     const showChart =
         chartYear != null && chartRows.some((r) => r.actual_qty != null && r.actual_qty > 0)
+    // 主请求在飞、或回测结果属于旧参数时，都显示骨架而不是旧分类的数据。
+    // 只认 refreshing 会漏掉「主请求已回、回测未回」的空档——那正是旧图露出的窗口。
+    const chartBusy = refreshing || chartStale
 
     // 点击表头排序：同一列再点切换升降序；数值列默认降序，文本列默认升序
     const toggleSort = (key: string, kind: 'text' | 'num') => {
@@ -618,7 +631,7 @@ export default function RestockPlan() {
 
             {/* ══ 图表卡：Forecast vs. Actual。
                 目标年窗口还没结束时用最近一个完整周期做回测，否则这块永远不显示 ══ */}
-            {(showChart || refreshing) && (
+            {(showChart || chartBusy) && (
                 <div className="dash-card dash-chart">
                     <div className="dash-card-head">
                         <h3 className="dash-card-title">Forecast vs. Actual</h3>
@@ -628,10 +641,10 @@ export default function RestockPlan() {
                                 : chartYear != null
                                     ? `backtest · ${chartYear} window · the plan rerun on the history before it`
                                     : 'backtest · loading…'}
-                            {(chartStale || refreshing) && ' · updating…'}
+                            {chartBusy && ' · updating…'}
                         </span>
                     </div>
-                    {refreshing ? (
+                    {chartBusy ? (
                         <div className="chart-skeleton" aria-hidden="true" />
                     ) : (
                         <ForecastVsActualChart rows={chartRows} onSelect={revealSku} />
