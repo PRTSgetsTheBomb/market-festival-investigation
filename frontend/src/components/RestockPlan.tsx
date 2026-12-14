@@ -472,7 +472,7 @@ export default function RestockPlan() {
                     <label className="restock-field">
                         <span
                             className="tip"
-                            data-tip="Share of the ordered units expected to sell inside the window. Revenue and profit count only those units; the rest is reported as leftover at purchase cost."
+                            data-tip="Share of the ordered units expected to sell inside the window. Revenue counts only those units, but the cost of the whole order is charged, so the units that do not sell come straight off the profit."
                             tabIndex={0}
                         >
                             Sell-through %
@@ -590,7 +590,7 @@ export default function RestockPlan() {
                             <span className="dash-kpi-sub">
                                 {totals.gross_profit == null
                                     ? 'cost partly unverified'
-                                    : `${money(totals.gross_profit)} gross profit`}
+                                    : `${money(totals.gross_profit)} profit after the whole order`}
                                 {' · '}
                                 {money(totals.leftover_cost)} leftover at cost
                             </span>
@@ -819,8 +819,8 @@ export default function RestockPlan() {
                         ordered at P75 — but only when three or more years of history exist. With two years the base is
                         last year's window, shown as <em>last year basis</em>.
                         {' '}Recommended = base × (1 + growth), ordered in <strong>units</strong>, never rounded up to
-                        cartons. Revenue and profit count only the units expected to sell (the sell-through input);
-                        the rest is shown as leftover at purchase cost. Current stock is not deducted because the <code>stock</code> table is unreliable
+                        cartons. Revenue counts only the units expected to sell (the sell-through input), while the cost of the
+                        whole order is charged — the units that do not sell come off the profit and are also listed as leftover. Current stock is not deducted because the <code>stock</code> table is unreliable
                         (85k negative rows).
                         {' '}excluded: {num(meta?.excluded?.not_significant)} not holiday-sensitive ·{' '}
                         {num(meta?.excluded?.not_sold_last_year)} not sold last year ·{' '}

@@ -53,7 +53,7 @@ export interface ForecastRow {
     leftover_cost: number | null
     sell_through: number
     gross_profit: number | null
-    /** 毛利率 = gross_profit ÷ revenue，与 GST 口径无关（分子分母同basis） */
+    /** 净利率 = gross_profit ÷ revenue（利润已扣整单成本，所以可能为负） */
     margin: number | null
     price_check: 'ok' | 'unverified'
     /** POS 图片相对路径，前端拼 IMAGE_BASE 后使用；为空表示这个 SKU 没有图片 */
@@ -509,16 +509,18 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
         if (order < 1) continue
 
         const cost = price == null || priceCheck === 'unverified' ? null : Math.round(order * price * 100) / 100
-        // 收入只算「预计卖得掉的部分」：卖出率越低，剩货越多，剩货按进价单独计资金占用
+        // 收入只算「预计卖得掉的部分」；成本仍是整单，剩货金额单独列出来
         const retailPrice = retail != null && retail > 0 ? retail : null
         const sellThrough = params.sellThrough
         const soldQty = Math.min(order, Math.round(order * sellThrough))
         const leftoverQty = order - soldQty
         const costPerUnit = price == null || priceCheck === 'unverified' ? null : price
-        const soldCost = costPerUnit == null ? null : Math.round(soldQty * costPerUnit * 100) / 100
         const leftoverCost = costPerUnit == null ? null : Math.round(leftoverQty * costPerUnit * 100) / 100
         const revenue = retailPrice == null ? null : Math.round(soldQty * retailPrice * 100) / 100
-        const grossProfit = revenue == null || soldCost == null ? null : Math.round((revenue - soldCost) * 100) / 100
+        // 利润 = 卖得掉那部分的收入 − 整单成本。货已经进了，卖不掉的部分也是花出去的钱，
+        // 只扣已售成本会把剩货当免费库存，等于按「全卖」报利润。
+        // 想单看毛利质量时用 margin（分母同口径），想单看剩货金额时看 leftover_cost。
+        const grossProfit = revenue == null || cost == null ? null : Math.round((revenue - cost) * 100) / 100
         const margin =
             grossProfit == null || revenue == null || revenue <= 0
                 ? null
@@ -678,7 +680,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             history_years: historyYears,
             params: { growth, min_amount: minAmount, limit, sell_through: params.sellThrough, sort: params.sort ?? 'order_qty', dir: params.dir ?? 'desc', rounding: 'unit' },
             profit_basis:
-                'revenue = sold units × retail price, where sold = order × sell-through. Leftover units are reported separately at purchase cost. Both sides are GST-inclusive, so the margin % is exact and the dollar figure is pre-GST minus the GST on the margin.',
+                'revenue = sold units × retail price, where sold = order × sell-through; profit = revenue − the cost of the whole order, so units that do not sell are charged instead of being carried. Leftover value is reported separately. Both sides are GST-inclusive.',
             totals: {
                 skus: rows.length,
                 groups: groups.length,

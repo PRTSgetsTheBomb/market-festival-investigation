@@ -3,8 +3,11 @@ export const num = (v: number | null | undefined, digits = 0) =>
         ? '—'
         : v.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 })
 
+/** 负数写成 −$134 而不是 $-134：利润现在可能为负（成本按整单扣） */
 export const money = (v: number | null | undefined) =>
-    v == null ? '—' : `$${v.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+    v == null
+        ? '—'
+        : `${v < 0 ? '−' : ''}$${Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: 0 })}`
 
 /** 中文/韩文取一个字，拉丁字母取首字母大写 */
 export function initialOf(name: string | null, code: string): string {
