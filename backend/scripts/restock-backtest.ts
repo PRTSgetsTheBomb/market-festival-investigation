@@ -6,16 +6,16 @@ import { loadEnvConfig } from '@next/env'
 import { buildWindow, type Window } from '../lib/holidays'
 import type { ForecastRow } from '../lib/forecast'
 import { readGrowth, readMinAmount } from '../lib/validate'
+import { RECENT_DAYS, recentWindow, weekdayCounts } from '../lib/recentBaseline'
 import {
     AVOIDANCE_MODES, CLEAN_DAYS, MAJOR_HOLIDAYS, MAX_BACKSHIFT, MODELS, PLACEHOLDER,
     add, dates, empty, labels, merge, metrics, percentile, productionPercentile, recentBase,
-    screen, selectCleanBaseline, shift, significant, stage, weekday,
+    screen, selectCleanBaseline, shift, significant, stage,
     type BaselineSelection, type Lift, type Product, type Totals,
 } from './restock-backtest-core'
 
 const TARGET = 2026
 const HISTORY = [2023, 2024, 2025]
-const RECENT_DAYS = 56
 const COHORTS = ['archivePositive', 'productionCandidates', 'evaluationUnion'] as const
 const STAGES = ['base', 'predicted', 'rounded', 'order'] as const
 const DIMS = ['category', 'historyVolume', 'volatility', 'lifecycleProxy', 'outlier', 'screenReason', 'orderReason'] as const
@@ -66,6 +66,7 @@ type HolidayResult = {
     recentOnArchive: ReturnType<typeof metrics>
     avoidance: Record<typeof AVOIDANCE_MODES[number], { selection: BaselineSelection; stats: ReturnType<typeof metrics> | null }>
     productionParity: ReturnType<typeof verifyProduction>
+    productionParityRecent: ReturnType<typeof verifyProduction>
     productionCandidates: Record<string, ReturnType<typeof metrics>>
 }
 
@@ -88,9 +89,11 @@ function verifyProduction(actualRows: ForecastRow[], expected: Map<string, { sta
 }
 
 async function main() {
-    const { values } = parseArgs({ options: {
-        out: { type: 'string' }, 'comparison-out': { type: 'string' }, growth: { type: 'string' }, 'min-amount': { type: 'string' }, help: { type: 'boolean' },
-    } })
+    const { values } = parseArgs({
+        options: {
+            out: { type: 'string' }, 'comparison-out': { type: 'string' }, growth: { type: 'string' }, 'min-amount': { type: 'string' }, help: { type: 'boolean' },
+        }
+    })
     if (values.help) {
         console.log('Run from backend/: npm run restock:backtest -- [--out DIR] [--growth 0] [--min-amount 100]')
         console.log('Requires the configured read-only analysis snapshot and its c_daily_store, c_daily_sku, c_event, c_sku_lift and product data.')
@@ -161,8 +164,10 @@ async function main() {
             `SELECT p.ProductCode AS code, COALESCE(NULLIF(p.ChineseName, ''), NULLIF(p.KoreanName, ''), p.Description) AS name,
                     m.biz_group AS grp, p.LastOrderPrice AS price, p.SalesPrice1 AS retail
                FROM product p LEFT JOIN c_category_map m ON m.category_name = p.CategoryName`,
-        )).map(p => [p.code, { name: p.name?.replace(/\s+/g, ' ').trim() || null, group: p.grp ?? 'Unmapped',
-            price: p.price == null ? null : Number(p.price), retail: p.retail == null ? null : Number(p.retail) } satisfies Product]))
+        )).map(p => [p.code, {
+            name: p.name?.replace(/\s+/g, ' ').trim() || null, group: p.grp ?? 'Unmapped',
+            price: p.price == null ? null : Number(p.price), retail: p.retail == null ? null : Number(p.retail)
+        } satisfies Product]))
         const qty = async (w: Window) => new Map((await query<{ code: string; qty: number }>(
             `SELECT product_code AS code, ROUND(SUM(qty), 2) AS qty FROM c_daily_sku
               WHERE d BETWEEN ? AND ? GROUP BY product_code HAVING SUM(qty) > 0`, [w.d_window_start, w.d_window_end],
@@ -186,14 +191,13 @@ async function main() {
             for (const { ref, target, history } of windows) {
                 const cutoff = target.d_window_start
                 if (history.some(w => w.d_window_end >= cutoff)) throw new Error(`History crosses decision date: ${ref.holiday}`)
-                const recentStart = shift(cutoff, -RECENT_DAYS), recentEnd = shift(cutoff, -1)
-                const allRecent = dates(recentStart, recentEnd)
+                const win = recentWindow(cutoff, RECENT_DAYS)
+                const recentStart = win.start, recentEnd = win.end
+                const allRecent = win.allDays
                 requireCovered(allRecent, `${ref.holiday} recent baseline`)
                 const recently = allRecent.filter(d => !focalDays.has(d))
-                const observedByWeekday = Array(7).fill(0) as number[]
-                const targetByWeekday = Array(7).fill(0) as number[]
-                for (const d of recently) observedByWeekday[weekday(d)]++
-                for (const d of dates(cutoff, target.d_window_end)) targetByWeekday[weekday(d)]++
+                const observedByWeekday = weekdayCounts(recently)
+                const targetByWeekday = weekdayCounts(dates(cutoff, target.d_window_end))
                 if (observedByWeekday.some(n => n === 0)) throw new Error(`Missing recent weekday: ${ref.holiday}`)
                 const priorCutoff = history[history.length - 1].d_window_start
                 const majorSelection = selectCleanBaseline(cutoff, priorCutoff, majorRanges, calendarDays)
@@ -224,6 +228,7 @@ async function main() {
                 const book = new Scorebook()
                 allBooks.push(book)
                 const expected = new Map<string, { stage: Stage; actual: number }>()
+                const expectedRecent = new Map<string, { stage: Stage; actual: number }>()
                 const lines: string[] = []
                 for (const code of [...universe].sort()) {
                     const h = historical.map(m => m.get(code) ?? 0)
@@ -266,25 +271,40 @@ async function main() {
                         }
                     }
                     expected.set(code, { stage: staged.production, actual: a })
-                    lines.push(JSON.stringify({ holiday: ref.holiday, code, history: h, actual: a, cohorts, ...tags,
-                        lift: lifts.get(code) ?? null, screenReason: excluded, productionPercentile: q, archiveRaw: archived, avoidance, models: staged }))
+                    expectedRecent.set(code, { stage: staged.recent, actual: a })
+                    lines.push(JSON.stringify({
+                        holiday: ref.holiday, code, history: h, actual: a, cohorts, ...tags,
+                        lift: lifts.get(code) ?? null, screenReason: excluded, productionPercentile: q, archiveRaw: archived, avoidance, models: staged
+                    }))
                 }
+                const liveRecent = await forecast({
+                    holiday: ref.holiday, targetYr: TARGET, growth, minAmount,
+                    sellThrough: 0.7, limit: 100, all: true, baseline: 'recent'
+                })
+                const parityRecent = verifyProduction(liveRecent.data, expectedRecent)
+                if (liveRecent.meta.supported !== true || JSON.stringify(liveRecent.meta.history_years) !== JSON.stringify(HISTORY)) throw new Error(`Unexpected production history (recent): ${ref.holiday}`)
+                const recentMeta = liveRecent.meta.baseline as { method?: string; fallback?: string | null } | undefined
+                if (recentMeta?.method !== 'recent' || recentMeta.fallback != null) throw new Error(`Recent baseline not used: ${ref.holiday}`)
                 await detail.writeFile(lines.join('\n') + '\n')
                 await breakdown.writeFile(book.rows().map(row => JSON.stringify({ holiday: ref.holiday, ...row })).join('\n') + '\n')
                 const archiveCheck = { p75: verifyArchive(book, ref, 'p75'), p50: verifyArchive(book, ref, 'p50') }
-                const live = await forecast({ holiday: ref.holiday, targetYr: TARGET, growth, minAmount,
-                    sellThrough: 0.7, limit: 100, all: true })
+                const live = await forecast({
+                    holiday: ref.holiday, targetYr: TARGET, growth, minAmount,
+                    sellThrough: 0.7, limit: 100, all: true, baseline: 'p75'
+                })
                 const parity = verifyProduction(live.data, expected)
                 if (live.meta.supported !== true || JSON.stringify(live.meta.history_years) !== JSON.stringify(HISTORY)) throw new Error(`Unexpected production history: ${ref.holiday}`)
-                holidays.push({ holiday: ref.holiday, window: target, history, cutoff,
+                holidays.push({
+                    holiday: ref.holiday, window: target, history, cutoff,
                     recent: { start: recentStart, end: recentEnd, excludedFocalDates: allRecent.filter(d => focalDays.has(d)), observedByWeekday, targetByWeekday },
                     archiveCheck, recentOnArchive: metrics(book.total('archivePositive', 'recent', 'base')),
                     avoidance: {
                         majorOnly: { selection: majorSelection, stats: majorSales ? metrics(book.total('archivePositive', 'majorOnly', 'base')) : null },
                         allEvents: { selection: allSelection, stats: allSales ? metrics(book.total('archivePositive', 'allEvents', 'base')) : null },
                     },
-                    productionParity: parity, productionCandidates: Object.fromEntries(MODELS.map(m => [m, metrics(book.total('productionCandidates', m, 'predicted'))])) })
-                console.log(`${ref.holiday}: archive P75 ${archiveCheck.p75.matches ? 'OK' : 'DIFF'}, P50 ${archiveCheck.p50.matches ? 'OK' : 'DIFF'}; production ${parity.rows} recommendations, ${parity.mismatches} mismatches`)
+                    productionParity: parity, productionCandidates: Object.fromEntries(MODELS.map(m => [m, metrics(book.total('productionCandidates', m, 'predicted'))])), productionParityRecent: parityRecent,
+                })
+                console.log(`${ref.holiday}: archive P75 ${archiveCheck.p75.matches ? 'OK' : 'DIFF'}, P50 ${archiveCheck.p50.matches ? 'OK' : 'DIFF'}; production ${parity.rows} recommendations, ${parity.mismatches} mismatches; recent ${parityRecent.rows} recommendations, ${parityRecent.mismatches} mismatches`)
             }
         } finally {
             await detail.close()
@@ -298,8 +318,10 @@ async function main() {
             (model.startsWith('archive_') ? ['raw'] : STAGES).map(step => {
                 const items = allBooks.map(book => book.total(cohort, model, step))
                 const stats = items.map(metrics)
-                return { cohort, model, step, ...metrics(merge(items)), macroWape: average(stats.map(s => s.wape)),
-                    macroTotalError: average(stats.map(s => s.totalError)), macroOverPct: average(stats.map(s => s.overPct)), macroUnderPct: average(stats.map(s => s.underPct)) }
+                return {
+                    cohort, model, step, ...metrics(merge(items)), macroWape: average(stats.map(s => s.wape)),
+                    macroTotalError: average(stats.map(s => s.totalError)), macroOverPct: average(stats.map(s => s.overPct)), macroUnderPct: average(stats.map(s => s.underPct))
+                }
             }),
         ))
         const archiveAggregate = Object.fromEntries(ARCHIVE_MODELS.map(model => [model, {
@@ -308,7 +330,9 @@ async function main() {
             meanOfRoundedErrors: average(holidays.map(h => h.archiveCheck[model].rounded.err)),
         }]))
         const passed = holidays.every(h => h.archiveCheck.p75.matches && h.archiveCheck.p50.matches && h.productionParity.mismatches === 0)
-        await writeFile(path.join(out, 'summary.json'), JSON.stringify({ passed, generatedAt: new Date().toISOString(), target: TARGET, historyYears: HISTORY,
+        const recentParityPassed = holidays.every(h => h.productionParityRecent.mismatches === 0)
+        await writeFile(path.join(out, 'summary.json'), JSON.stringify({
+            passed, recentParityPassed, generatedAt: new Date().toISOString(), target: TARGET, historyYears: HISTORY,
             archiveGeneratedAt: archive.generated_at, snapshot: { firstDay, lastDay, days: calendarDays.size },
             parameters: { growth, minAmount, recentDays: RECENT_DAYS, sellThroughForParityOnly: 0.7 },
             notes: [
@@ -329,8 +353,10 @@ async function main() {
                 if (old.rows !== recent.rows || Math.abs(old.actual - recent.actual) > 1e-8) {
                     throw new Error(`Comparison cohorts differ: ${h.holiday}`)
                 }
-                const pick = (m: typeof old) => ({ forecast: m.suggested, net: m.net, error: m.wape,
-                    totalError: m.totalError, over: m.over, under: m.under })
+                const pick = (m: typeof old) => ({
+                    forecast: m.suggested, net: m.net, error: m.wape,
+                    totalError: m.totalError, over: m.over, under: m.under
+                })
                 const avoidance = Object.fromEntries(AVOIDANCE_MODES.map(mode => {
                     const { selection, stats } = h.avoidance[mode]
                     if (stats && (old.rows !== stats.rows || Math.abs(old.actual - stats.actual) > 1e-8)) {
@@ -338,9 +364,11 @@ async function main() {
                     }
                     return [mode, { selection, metrics: stats ? pick(stats) : null }]
                 }))
-                return { holiday: h.holiday, skus: old.rows, actual: old.actual, cutoff: h.cutoff,
+                return {
+                    holiday: h.holiday, skus: old.rows, actual: old.actual, cutoff: h.cutoff,
                     targetEnd: h.window.d_window_end, recentStart: h.recent.start, recentEnd: h.recent.end,
-                    observedDays: h.recent.observedByWeekday.reduce((a, b) => a + b, 0), old: pick(old), recent: pick(recent), avoidance }
+                    observedDays: h.recent.observedByWeekday.reduce((a, b) => a + b, 0), old: pick(old), recent: pick(recent), avoidance
+                }
             })
             await writeFile(comparisonOut, JSON.stringify({
                 archiveSha256: createHash('sha256').update(archiveRaw.replace(/\r\n/g, '\n')).digest('hex'),

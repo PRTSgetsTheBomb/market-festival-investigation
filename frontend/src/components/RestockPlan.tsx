@@ -3,12 +3,14 @@ import {
     api,
     BIZ_GROUPS,
     HOLIDAYS,
+    imageUrl,
     type ForecastMeta,
     type ForecastRow,
 } from '../api'
 import { money, num } from '../format'
 import ForecastVsActualChart from './ForecastVsActualChart'
 import RestockCards from './RestockCards'
+import ThumbPreview from './ThumbPreview'
 import '../styles/RestockPlan.css'
 
 // 只给"未来"备货：当前是 2026 年，可选 2027 / 2028
@@ -42,6 +44,8 @@ interface Params {
     limit: number
     /** 预计卖出百分比 1–100 */
     sellThrough: number
+    /** 基线算法：auto = 跟随服务端默认（环境变量灰度），p75 = 历史年分位，recent = 节前 56 天按星期几的运行率 */
+    baseline: 'auto' | 'p75' | 'recent'
 }
 
 interface State {
@@ -61,7 +65,7 @@ function toCsv(rows: ForecastRow[], meta: ForecastMeta): string {
         'quantile', 'predicted_qty', 'order_qty',
         'unit_price', 'cost', 'retail_price', 'revenue', 'gross_profit', 'margin_pct',
         'sold_qty', 'leftover_qty', 'leftover_cost', 'sell_through_pct',
-        'confidence', 'outlier', 'actual_qty',
+        'confidence', 'outlier', 'actual_qty', 'method',
     ]
     const esc = (v: unknown) => {
         const s = v == null ? '' : String(v)
@@ -73,11 +77,11 @@ function toCsv(rows: ForecastRow[], meta: ForecastMeta): string {
         lines.push([
             r.product_code, r.name ?? '', r.biz_group, r.category ?? '',
             ...years.map((y) => histMap.get(y) ?? 0),
-            r.quantile, r.predicted_qty, r.order_qty,
+            r.method === 'recent' ? '' : r.quantile, r.predicted_qty, r.order_qty,
             r.unit_price ?? '', r.cost ?? '', r.retail_price ?? '', r.revenue ?? '',
             r.gross_profit ?? '', r.margin == null ? '' : Math.round(r.margin * 1000) / 10,
             r.sold_qty, r.leftover_qty, r.leftover_cost ?? '', Math.round(r.sell_through * 100),
-            r.confidence, r.outlier ? 'outlier' : '', r.actual_qty ?? '',
+            r.confidence, r.outlier ? 'outlier' : '', r.actual_qty ?? '', r.method,
         ].map(esc).join(','))
     }
     return lines.join('\n')
@@ -90,6 +94,7 @@ const DEFAULT_PARAMS: Params = {
     category: 'all',
     limit: 100,
     sellThrough: 70,
+    baseline: 'auto',
 }
 
 const PARAMS_KEY = 'restock.params'
@@ -121,11 +126,13 @@ function loadParams(): Params {
                 : DEFAULT_PARAMS.category
         const st = Number(p.sellThrough)
         const sellThrough = Number.isFinite(st) && st >= 1 && st <= 100 ? Math.round(st) : DEFAULT_PARAMS.sellThrough
+        const baseline = p.baseline === 'auto' || p.baseline === 'p75' || p.baseline === 'recent' ? p.baseline : DEFAULT_PARAMS.baseline
         return {
             holiday,
             targetYr,
             limit,
             sellThrough,
+            baseline,
             category: typeof category === 'string' ? category : DEFAULT_PARAMS.category,
         }
     } catch {
@@ -136,10 +143,23 @@ function loadParams(): Params {
 // 只在真正的页面加载后恢复一次滚动；切 tab 再用同一个位置会显得很怪
 let scrollRestored = false
 
+/** Table 的 Product 列：24px 缩略图 + 名称，悬浮由 ThumbPreview 放大；无图时只显示名称 */
+function ProductCell({ row }: { row: ForecastRow }) {
+    const thumb = imageUrl(row.image)
+    return (
+        <span className="sku-name-cell">
+            {thumb && <ThumbPreview src={thumb} alt={row.name ?? ''} />}
+            <span className="sku-name">{row.name ?? '—'}</span>
+        </span>
+    )
+}
+
 export default function RestockPlan() {
     // draft 是界面上正在编辑的值；applied 是真正发起请求的值，点 Inspect 才同步
     const [applied, setApplied] = useState<Params>(loadParams)
     const [draft, setDraft] = useState<Params>(applied)
+    // auto = 不传 baseline，跟随服务端默认（环境变量灰度）；显式选了 p75/recent 才发送
+    const baselineParam = applied.baseline === 'auto' ? undefined : applied.baseline
     const [nonce, setNonce] = useState(0)
     const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'cost', dir: 'desc' })
     const [state, setState] = useState<State>({ rows: [], meta: null, loading: true, error: null, key: null })
@@ -198,6 +218,7 @@ export default function RestockPlan() {
         draft.holiday !== applied.holiday ||
         draft.targetYr !== applied.targetYr ||
         draft.category !== applied.category ||
+        draft.baseline !== applied.baseline ||
         draft.limit !== applied.limit
 
     /** 点柱子后跳到对应商品卡片，并高亮两下提醒位置 */
@@ -229,7 +250,7 @@ export default function RestockPlan() {
         let cancelled = false
         // 只认影响 history_years 的三个参数：改排序/条数/售出率时 meta 依然有效，
         // 不该把回测图也一起打回加载态
-        const key = `${applied.holiday}|${applied.targetYr}|${applied.category}`
+        const key = `${applied.holiday}|${applied.targetYr}|${applied.category}|${applied.baseline}`
         const historyKey = `${applied.holiday}|${applied.targetYr}`
         setState((prev) => ({ ...prev, loading: true, error: null }))
         api
@@ -243,6 +264,8 @@ export default function RestockPlan() {
                 sort.key,
                 sort.dir,
                 applied.category === 'all' ? undefined : applied.category,
+                undefined,
+                baselineParam,
             )
             .then((res) => {
                 if (cancelled) return
@@ -283,14 +306,14 @@ export default function RestockPlan() {
     // metaFresh：meta 是否属于当前参数。换节日/年份/品类后 meta 还是上一次的，
     // 若拿它的 history_years 去跑回测，就会用「旧年份 + 新节日」发出一次白跑的请求，
     // 结果回来又立刻被下一次覆盖。所以旧 meta 期间不推 btYear，等新 meta 到齐再发。
-    const metaFresh = state.meta != null && state.key === `${applied.holiday}|${applied.targetYr}|${applied.category}`
+    const metaFresh = state.meta != null && state.key === `${applied.holiday}|${applied.targetYr}|${applied.category}|${applied.baseline}`
     // 回测目标年只由节日 + targetYr 的历史年份决定，与 category 无关。
     // 切品类时 meta 还是旧的（metaFresh=false），此时从缓存取年份就能立刻算出 btKey，
     // 让回测请求和主 forecast 并行出发；只有换节日/目标年缓存未命中时才等主请求。
     const cachedHistory = historyCache.current.get(`${applied.holiday}|${applied.targetYr}`) ?? []
     const historyYears = metaFresh ? state.meta?.history_years ?? [] : cachedHistory
     const btYear = historyYears.length > 0 ? Math.max(...historyYears) : null
-    const btKey = btYear != null ? `${applied.holiday}|${applied.category}|${btYear}` : null
+    const btKey = btYear != null ? `${applied.holiday}|${applied.category}|${btYear}|${applied.baseline}` : null
     const [bt, setBt] = useState<{ key: string; yr: number; rows: ForecastRow[] } | null>(null)
 
     useEffect(() => {
@@ -309,20 +332,22 @@ export default function RestockPlan() {
                 'order_qty',
                 'desc',
                 applied.category === 'all' ? undefined : applied.category,
+                undefined,
+                baselineParam
             )
             .then((res) => {
                 if (!cancelled) setBt({ key: btKey, yr: btYear, rows: res.data })
             })
             .catch(() => {
-                // 回测只是附加信息，失败就不显示这一块
-                if (!cancelled) setBt(null)
+                // 回测只是附加信息，失败就不显示这一块；写一个同 key 的空结果，避免一直停在骨架
+                if (!cancelled) setBt({ key: btKey, yr: btYear, rows: [] })
             })
         return () => {
             cancelled = true
         }
         // bt 有意不进依赖：只按 key 判断是否已取过，避免自触发循环
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [btKey, btYear, hasActuals, applied.holiday, applied.category])
+    }, [btKey, btYear, hasActuals, applied.holiday, applied.category, applied.baseline])
 
     const btReady = bt != null && bt.key === btKey
     // 换品类/节日时，旧的回测结果先留在屏幕上，等新的回来再替换，
@@ -334,9 +359,11 @@ export default function RestockPlan() {
     const chartYear = hasActuals ? applied.targetYr : btReady ? bt.yr : (bt?.yr ?? null)
     const showChart =
         chartYear != null && chartRows.some((r) => r.actual_qty != null && r.actual_qty > 0)
-    // 主请求在飞、或回测结果属于旧参数时，都显示骨架而不是旧分类的数据。
-    // 只认 refreshing 会漏掉「主请求已回、回测未回」的空档——那正是旧图露出的窗口。
-    const chartBusy = refreshing || chartStale
+    // 冷启动（meta 还没回来）或回测请求在飞时也要先把卡片占住显示骨架，
+    // 不能等数据齐了才整块出现；主请求在飞、回测结果属于旧参数时同样显示骨架。
+    const initialLoading = state.loading && meta == null
+    const awaitingBt = !hasActuals && btKey != null && !btReady
+    const chartBusy = refreshing || chartStale || initialLoading || awaitingBt
 
     // 点击表头排序：同一列再点切换升降序；数值列默认降序，文本列默认升序
     const toggleSort = (key: string, kind: 'text' | 'num') => {
@@ -385,6 +412,7 @@ export default function RestockPlan() {
                         sort.dir,
                         applied.category === 'all' ? undefined : applied.category,
                         true,
+                        baselineParam
                     )
                 ).data
             // BOM 不能少：Excel 默认按本地代码页打开 CSV，没有 BOM 时
@@ -440,6 +468,10 @@ export default function RestockPlan() {
                         </>
                     )}
                     {years.length > 0 && <> · history {years.join(', ')}</>}
+                    {meta?.params?.baseline && <> · baseline <b>{meta.params.baseline}</b></>}
+                    {meta?.baseline?.method === 'recent' && (
+                        <> ({meta.baseline.observed_days}d · {meta.baseline.recent_start} → {meta.baseline.recent_end}) </>
+                    )}
                 </p>
 
                 <div className="restock-params">
@@ -461,6 +493,16 @@ export default function RestockPlan() {
                             {TARGET_YEARS.map((y) => (
                                 <option key={y} value={y}>{y}</option>
                             ))}
+                        </select>
+                    </label>
+                    <label className="restock-field">
+                        <span className="tip" data-tip="How the base quantity is estimated. History quantile uses the P75/P50 of past holiday windows; recent uses the weekday run-rate of the 56 days before the order date." tabIndex={0}>
+                            Baseline
+                        </span>
+                        <select aria-label="Baseline" value={params.baseline} onChange={(e) => setParams({ ...params, baseline: e.target.value as Params['baseline'] })}>
+                            <option value="auto">Server default</option>
+                            <option value="recent">Recent 56 days</option>
+                            <option value="p75">History quantile</option>
                         </select>
                     </label>
                     <label className="restock-field">
@@ -541,11 +583,6 @@ export default function RestockPlan() {
                             <div key={i} className="dash-skeleton dash-skeleton--kpi" />
                         ))}
                     </div>
-                    <div className="dash-skeleton-grid" aria-hidden="true">
-                        {[0, 1, 2, 3, 4, 5].map((i) => (
-                            <div key={i} className="dash-skeleton dash-skeleton--card" />
-                        ))}
-                    </div>
                 </div>
             )}
             {state.loading && meta && (
@@ -555,6 +592,9 @@ export default function RestockPlan() {
             )}
             {meta && !meta.supported && (
                 <p className="restock-warn">{meta.reason ?? 'This holiday cannot be forecast automatically.'}</p>
+            )}
+            {meta?.baseline?.fallback && (
+                <p className='restock-warn'>Recent baseline fell back to the history quantile: {meta.baseline.fallback}</p>
             )}
 
             {/* ══ KPI 行：图标 + 数值 + 标签（对应参考图的四个统计卡）══ */}
@@ -643,7 +683,7 @@ export default function RestockPlan() {
                                 : chartYear != null
                                     ? `backtest · ${chartYear} window · the plan rerun on the history before it`
                                     : 'backtest · loading…'}
-                            {chartBusy && ' · updating…'}
+                            {chartBusy && chartYear != null && ' · updating…'}
                         </span>
                     </div>
                     {chartBusy ? (
@@ -651,6 +691,15 @@ export default function RestockPlan() {
                     ) : (
                         <ForecastVsActualChart rows={chartRows} onSelect={revealSku} />
                     )}
+                </div>
+            )}
+
+            {/* 冷启动的汇总卡骨架放在图表卡之后，和加载完成后的顺序一致（KPI → 图表 → 汇总） */}
+            {state.loading && !meta && (
+                <div className="dash-skeleton-grid" aria-hidden="true">
+                    {[0, 1, 2, 3, 4, 5].map((i) => (
+                        <div key={i} className="dash-skeleton dash-skeleton--card" />
+                    ))}
                 </div>
             )}
 
@@ -788,7 +837,7 @@ export default function RestockPlan() {
                                         <tr key={r.product_code}>
                                             <td>{i + 1}</td>
                                             <td>{r.product_code}</td>
-                                            <td><span className="sku-name">{r.name ?? '—'}</span></td>
+                                            <td><ProductCell row={r} /></td>
                                             <td>
                                                 <span
                                                     className={`cat-dot ${isChilled(r.biz_group) ? 'cat-dot--chill' : 'cat-dot--ambient'}`}
@@ -806,6 +855,7 @@ export default function RestockPlan() {
                                             <td>
                                                 {r.confidence === 'low' && <span className="restock-badge restock-badge-low">low sample</span>}
                                                 {r.method === 'last_year' && <span className="restock-badge">last year basis</span>}
+                                                {r.method === 'recent' && <span className="restock-badge">recent 56d</span>}
                                                 {r.outlier && <span className="restock-badge restock-badge-outlier">outlier</span>}
                                                 {r.volatile && (
                                                     <span className="restock-badge restock-badge-volatile" title="Past windows swing by 2x or more; check before ordering.">
@@ -841,6 +891,7 @@ export default function RestockPlan() {
                         {num(meta?.excluded?.not_sold_last_year)} not sold last year ·{' '}
                         {num(meta?.excluded?.no_purchase_price)} without a purchase price ·{' '}
                         {num(meta?.excluded?.below_min_amount)} below threshold.
+                        {' '}With the recent baseline the base is the weekday run-rate of the 56 days before the order date
                     </p>
                 </div>
             )}

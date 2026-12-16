@@ -63,7 +63,7 @@ DB_NAME=prod_20261023
 | `GET /api/baseline` | `holiday` 必填，`biz_group` 选填 | 节期之前 28 天的日均销售额 `base`（已剔除其他节日的 during 日），只用来画参考虚线 |
 | `GET /api/comparison` | `holiday` 必填，`yr` 选填 | 各业务组的星期对齐指数 `idx`（1.00 为常态） |
 | `GET /api/top-products` | `holiday` 必填，`yr` 选填（默认 2024），`limit` 选填（1–100，默认 20） | 按 `uplift` 降序的爆款商品，`category` 经 `c_category_map` 映射成与 Category index 同一套 `biz_group` |
-| `GET /api/forecast` | `holiday`、`target_yr` 必填；`growth`、`min_amount`、`limit`、`sort`、`dir`、`biz_group`、`all` 选填 | 按节日预测备货量、成本与毛利。**全部按件下单**：箱规不参与任何计算，单价直接用 `product.LastOrderPrice`。窗口日期由 `backend/lib/holidays.ts` 的规则推（农历 / 固定日 / 第几个星期几 / 复活节 / 圣诞）；AFL Grand Final 由联盟每年公布、没有法定规则，按「9 月最后一个星期五」推（与 2023–2026 的实际日期一致），并在 `meta.window.estimated` 标记，其余节日不带该字段 |
+| `GET /api/forecast` | `holiday`、`target_yr` 必填；`growth`、`min_amount`、`limit`、`sort`、`dir`、`biz_group`、`all`、`baseline` 选填 | 按节日预测备货量、成本与毛利。**全部按件下单**：箱规不参与任何计算，单价直接用 `product.LastOrderPrice`。窗口日期由 `backend/lib/holidays.ts` 的规则推（农历 / 固定日 / 第几个星期几 / 复活节 / 圣诞）；AFL Grand Final 由联盟每年公布、没有法定规则，按「9 月最后一个星期五」推（与 2023–2026 的实际日期一致），并在 `meta.window.estimated` 标记，其余节日不带该字段。`baseline` 取 `recent`（默认，节前 56 天按星期几的运行率）或 `p75`（历史年分位）；不传时由服务端环境变量决定 |
 
 参数白名单，不在表内直接 400：
 
@@ -101,6 +101,28 @@ bash backend/scripts/smoke.sh            # 默认 http://localhost:3000
 bash backend/scripts/smoke.sh http://localhost:3001
 ```
 
+### 基线算法与灰度切换（`baseline`）
+
+`/api/forecast` 的备货基数有两种算法，用 `baseline` 参数或环境变量切换：
+
+| 值 | 含义 |
+| --- | --- |
+| `recent`（默认） | 下单截点（目标窗口首日；目标窗口超出快照时取 `HISTORY_END` 的次日）前 56 天，剔除 `c_event` 的节日当天后，按星期几的运行率外推到目标窗口 |
+| `p75` | 历史年窗口分位：短保 P50、耐储 P75、礼盒 P90；不足 3 年历史时直接用最近一年 |
+
+两种算法共用同一套候选筛选（`c_sku_lift` 显著性、去年有销量、价格与金额门槛），只换基数来源。
+
+**服务端默认值（灰度与回滚）**
+
+- `FORECAST_BASELINE_HOLIDAYS`：逗号分隔的节日名（必须与白名单完全一致，如 `Christmas & New Year`），命中的节日强制走 `recent`，优先级最高（配合全局回滚时做按节日灰度）
+- `FORECAST_BASELINE_DEFAULT`：默认 `recent`；设为 `p75` 时全局回退 `p75`
+- 请求里显式传 `baseline=` 时以请求为准，可随时单次回滚
+- `FORECAST_SHADOW_P75=1`：`baseline=recent` 时额外算一遍 `p75`，只在服务端日志输出 `{"shadow":"p75-vs-recent",...}` 对比 totals，不改变响应
+
+**回退**：recent 窗口任一条不满足时整单回退 `p75/p50`，并在 `meta.baseline.fallback` 标明原因：`recent_before_snapshot`（窗口早于快照起点）、`recent_calendar_gap`（`c_daily_store` 缺日）、`recent_weekday_gap`（剔除节假日后某个星期几观测为 0）。`meta.baseline` 只在 `baseline=recent` 时出现。
+
+前端 Restock 页的 Baseline 下拉：`Server default`（不传参，跟随服务端默认）、`Recent 56 days`、`History quantile`。
+
 ### 离线逐 SKU 回测（2026）
 
 ```bash
@@ -112,7 +134,7 @@ npm --prefix backend run restock:backtest -- --comparison-out data/backtest-2026
 
 需要已连通的只读分析库和 `backend/.env.local`。脚本从 2023–2025 取三个完整窗口，对比 2026 的九个完整窗口；默认增长 0、最低进货金额 100（澳元）。固定下单截点为窗口首日，近期基线只用此前 56 天、剔除节日当天并按星期对齐。它不修改推荐接口、存档或数据库。
 
-结果默认落在 `out/restock-backtest-2026-<UTC 时间>/`：`summary.json` 是存档对账、生产函数逐行一致性和模型汇总；`breakdown.jsonl` 是分层误差；`sku-detail.jsonl` 是逐 SKU 阶段明细。使用 `--comparison-out` 时，仅在对账通过后另写 `backend/data/backtest-2026-comparison.json`。新表用旧表相同的正销量 SKU，以未逐件取整的旧 P75 和近期基线进行全精度对照；旧表数据不改。旧存档变更后如果指纹不匹配，接口仍返回旧表，但不展示过期的对照结果。页面另列连续 28 天的避让试验：只避春节、中秋、圣诞—元旦，或避开 `c_event` 全部事件的完整前后窗口。两组最多整体前移 56 天；无可用区间则尝试上年同节日窗口前 28 天，上年也冲突或缺数据则不计分。配对均值只用两组都能算的节日，不修改评分窗口或生产策略。存档是统一分位、不按件取整的正销量样本，且包含少数手工价占位行，不能当作生产算法；生产候选集先固定，再比较现行、最近一年、P50、近期基线。全量观察并集用于覆盖诊断，不是当时的在售清单。各窗口合计未去重，实际为 POS 净销量，商品分类和进价来自快照而非下单日版本。对账失败时进程退出码非零。
+结果默认落在 `out/restock-backtest-2026-<UTC 时间>/`：`summary.json` 是存档对账、生产函数逐行一致性和模型汇总；`breakdown.jsonl` 是分层误差；`sku-detail.jsonl` 是逐 SKU 阶段明细。使用 `--comparison-out` 时，仅在对账通过后另写 `backend/data/backtest-2026-comparison.json`。新表用旧表相同的正销量 SKU，以未逐件取整的旧 P75 和近期基线进行全精度对照；旧表数据不改。旧存档变更后如果指纹不匹配，接口仍返回旧表，但不展示过期的对照结果。页面另列连续 28 天的避让试验：只避春节、中秋、圣诞—元旦，或避开 `c_event` 全部事件的完整前后窗口。两组最多整体前移 56 天；无可用区间则尝试上年同节日窗口前 28 天，上年也冲突或缺数据则不计分。配对均值只用两组都能算的节日，不修改评分窗口或生产策略。存档是统一分位、不按件取整的正销量样本，且包含少数手工价占位行，不能当作生产算法；生产候选集先固定，再比较现行、最近一年、P50、近期基线。全量观察并集用于覆盖诊断，不是当时的在售清单。各窗口合计未去重，实际为 POS 净销量，商品分类和进价来自快照而非下单日版本。对账失败时进程退出码非零。`summary.json` 的 `recentParityPassed` 是生产 `forecast(baseline:'recent')` 与脚本 `models.recent` 的逐 SKU 对账结果（要求 0 mismatch）；生产 parity 的调用固定传 `baseline:'p75'`，不受环境变量灰度影响。第二折（2025，两年历史）的 `passed` 为 `false` 是既有差异：生产对不足 3 年样本走 `last_year`，脚本 `production` 模型始终用分位。
 
 ## 数据校验
 

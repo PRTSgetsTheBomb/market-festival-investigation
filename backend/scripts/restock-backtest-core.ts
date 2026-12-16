@@ -1,21 +1,9 @@
+import { dates, recentBase, shift, weekday } from '../lib/recentBaseline'
+export { dates, recentBase, shift, weekday }
+
 export const MODELS = ['production', 'lastYear', 'p50', 'recent'] as const
 export type Model = typeof MODELS[number]
 export const PLACEHOLDER = '291874'
-const DAY = 86_400_000
-
-export function shift(date: string, days: number): string {
-    return new Date(Date.parse(date) + days * DAY).toISOString().slice(0, 10)
-}
-
-export function dates(start: string, end: string): string[] {
-    const result: string[] = []
-    for (let d = start; d <= end; d = shift(d, 1)) result.push(d)
-    return result
-}
-
-export function weekday(date: string): number {
-    return new Date(`${date}T00:00:00Z`).getUTCDay()
-}
 
 export const CLEAN_DAYS = 28
 export const MAX_BACKSHIFT = 56
@@ -43,8 +31,10 @@ export function selectCleanBaseline(cutoff: string, priorCutoff: string, blocked
     const availableRange = (start: string, end: string) => dates(start, end).every(d => available.has(d))
     const initialStart = shift(cutoff, -CLEAN_DAYS), initialEnd = shift(cutoff, -1)
     const fallbackStart = shift(priorCutoff, -CLEAN_DAYS), fallbackEnd = shift(priorCutoff, -1)
-    const base = { blockingHolidays: overlaps(initialStart, initialEnd),
-        fallbackBlockingHolidays: overlaps(fallbackStart, fallbackEnd), fallbackCovered: availableRange(fallbackStart, fallbackEnd) }
+    const base = {
+        blockingHolidays: overlaps(initialStart, initialEnd),
+        fallbackBlockingHolidays: overlaps(fallbackStart, fallbackEnd), fallbackCovered: availableRange(fallbackStart, fallbackEnd)
+    }
     for (let backshift = 0; backshift <= MAX_BACKSHIFT; backshift++) {
         const start = shift(initialStart, -backshift), end = shift(initialEnd, -backshift)
         if (!overlaps(start, end).length && availableRange(start, end)) return { ...base, source: 'current', start, end, backshift }
@@ -83,14 +73,6 @@ export function percentile(values: number[], p: number): number {
 export function productionPercentile(product: Product | undefined): number {
     if (product?.group === 'Fresh & Frozen' || product?.group === 'Bakery & Festive') return 0.5
     return /MOONCAKE|GIFT|HAMPER|선물|礼盒/i.test(product?.name ?? '') ? 0.9 : 0.75
-}
-
-export function recentBase(salesByWeekday: number[], observedByWeekday: number[], targetByWeekday: number[]): number {
-    return Math.max(0, targetByWeekday.reduce((sum, n, dow) => {
-        if (n === 0) return sum
-        if (!observedByWeekday[dow]) throw new Error(`No recent observation for weekday ${dow}`)
-        return sum + n * (salesByWeekday[dow] ?? 0) / observedByWeekday[dow]
-    }, 0))
 }
 
 type Screen = 'placeholder' | 'no_historical_sales' | 'not_significant' | 'no_last_year_sales' | null
@@ -165,7 +147,9 @@ export function merge(items: Totals[]): Totals {
 
 export function metrics(t: Totals) {
     const ratio = (n: number) => t.actual > 0 ? 100 * n / t.actual : null
-    return { ...t, absolute: t.over + t.under, net: t.suggested - t.actual, wape: ratio(t.over + t.under),
+    return {
+        ...t, absolute: t.over + t.under, net: t.suggested - t.actual, wape: ratio(t.over + t.under),
         totalError: ratio(Math.abs(t.suggested - t.actual)), signedBias: ratio(t.suggested - t.actual),
-        overPct: ratio(t.over), underPct: ratio(t.under) }
+        overPct: ratio(t.over), underPct: ratio(t.under)
+    }
 }

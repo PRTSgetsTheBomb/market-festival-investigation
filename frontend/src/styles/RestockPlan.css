@@ -527,6 +527,29 @@
   vertical-align: bottom;
 }
 
+/* Table 的 Product 列：24px 缩略图 + 名称；悬浮放大由 ThumbPreview 的 fixed 弹层负责 */
+.sku-name-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.sku-name-cell .board-mover-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: #f6f8fa;
+  border: 1px solid #eef1f3;
+  flex: none;
+}
+.sku-name-cell .sku-name {
+  min-width: 0;
+  max-width: 212px;
+  vertical-align: middle;
+}
+
 .restock-table th {
   padding: 8px 10px;
   font-weight: 600;
