@@ -44,10 +44,12 @@ export default function RetailBoard() {
     const [holiday, setHoliday] = useState<string>(DEFAULT_HOLIDAY)
     // null = 跟随该节日最新的年份；用户点过年份才固定下来
     const [pickedYear, setPickedYear] = useState<number | null>(null)
-    const [view, setView] = useState<'revenue' | 'future' | 'backtest'>('revenue')
+    const [view, setView] = useState<'revenue' | 'future' | 'backtest'>(() =>
+        new URLSearchParams(window.location.search).get('view') === 'restock' ? 'future' : 'revenue',
+    )
     // 备货页首次点开才挂载，之后一直留在 DOM 里只切换显隐：
     // 卸载会丢掉表格排序、卡片展开和滚动位置，回来还要把 forecast 重算一遍（2–5 s）
-    const [restockMounted, setRestockMounted] = useState(false)
+    const [restockMounted, setRestockMounted] = useState(view === 'future')
     // 分类下钻：记住打开时的节日与年份，换掉之后自动失效
     const [focus, setFocus] = useState<{ holiday: string; yr: number; row: ComparisonRow; storeTotal: number } | null>(null)
     const focusRef = useRef<HTMLDivElement>(null)

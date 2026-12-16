@@ -170,9 +170,8 @@ export default function ForecastVsActualChart({ rows, onSelect }: Props) {
                 }}
             />
             <p className="restock-legend">
-                Blue = what the plan says to order, green = what actually sold in that window.
-                A blue bar clearly taller than green is overstock; shorter is shortage. Shown for the
-                most recent window that has real sales to compare against.
+                Blue shows forecast units and green shows actual sales in the previous window.
+                A difference is a forecast error, not evidence of a stockout or unsold inventory.
                 {withThumbs && ' Hover a bar to see the product photo.'}
             </p>
         </div>

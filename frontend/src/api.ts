@@ -64,6 +64,8 @@ export interface HistYear {
     qty: number
 }
 
+export type Baseline = 'recent' | 'p75'
+
 export interface ForecastRow {
     product_code: string
     name: string | null
@@ -88,8 +90,8 @@ export interface ForecastRow {
     /** POS 图片相对路径（/images/<guid>_blob）；文件不在数据库里，配 VITE_IMAGE_BASE 才能加载 */
     image: string | null
     confidence: 'high' | 'low'
-    /** base_qty 的来源：分位 or 最近一年 */
-    method: 'quantile' | 'last_year'
+    method: 'quantile' | 'last_year' | 'recent'
+    recent_weekly?: number[]
     /** 历史窗口销量最高 / 最低 ≥ 2 倍 */
     volatile: boolean
     outlier: boolean
@@ -132,7 +134,16 @@ export interface ForecastMeta {
         estimated?: boolean
     }
     history_years?: number[]
-    params?: { growth: number; min_amount: number; limit: number; sell_through?: number }
+    params?: { growth: number; min_amount: number; limit: number; sell_through?: number; baseline?: Baseline }
+    baseline?: {
+        method: 'recent'
+        window_days: number
+        cutoff: string
+        recent_start: string
+        recent_end: string
+        observed_days: number
+        fallback: string | null
+    }
     totals?: {
         skus: number
         groups: number
@@ -277,9 +288,11 @@ export const api = {
         bizGroup?: string,
         /** true = 不按 limit 截断，导出 CSV 用 */
         all = false,
+        baseline?: Baseline,
     ) => {
         return get<ForecastRow>('/forecast', {
             holiday,
+            baseline,
             target_yr: targetYr,
             growth,
             min_amount: minAmount,
