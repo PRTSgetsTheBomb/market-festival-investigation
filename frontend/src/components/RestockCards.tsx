@@ -100,8 +100,13 @@ function Flags({ row, historyYears }: { row: ForecastRow; historyYears: number }
                 </span>
             )}
             {row.method === 'last_year' && (
-                <span className="sku-chip" title="Only two years of history: the estimate is last year's window, not a quantile.">
+                <span className="sku-chip" title="Only two years of history: the estimate is last year's window.">
                     last year basis
+                </span>
+            )}
+            {row.method === 'recent' && (
+                <span className="sku-chip" title="Base is the weekday run-rate of the 56 days before the order date.">
+                    recent 56d
                 </span>
             )}
         </>
@@ -279,7 +284,15 @@ export default function RestockCards({ rows, historyYears, groups, sortLabel, on
                                     )}
 
                                     <p className="sku-card-hist">
-                                        {r.hist.length === 0 ? (
+                                        {r.method === 'recent' && r.recent_weekly && r.recent_weekly.length > 0 ? (
+                                            <>
+                                                <span className="sku-trend-label">sales trend</span>
+                                                <Spark values={r.recent_weekly} />
+                                                <span>
+                                                    recent 56d <b>{num(r.recent_weekly.reduce((a, b) => a + b, 0))}</b>
+                                                </span>
+                                            </>
+                                        ) : r.hist.length === 0 ? (
                                             'not sold in this window before'
                                         ) : (
                                             <>

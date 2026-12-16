@@ -38,6 +38,29 @@ export function readSellThrough(raw: string | null): number {
   return Math.min(1, Math.max(0.01, n / 100))
 }
 
+export const BASELINES = ['p75', 'recent'] as const
+export type Baseline = typeof BASELINES[number]
+
+/** 基线算法：不传默认 recent，只允许白名单内的值 */
+export function readBaseline(v: string | null, def: Baseline = 'recent'): Baseline {
+    if (v == null || v.trim() === '') return def
+    if (!(BASELINES as readonly string[]).includes(v)) {
+        throw new HttpError(400, `unknown baseline: ${v}`)
+    }
+    return v as Baseline
+}
+
+/**
+ * 服务端默认基线：默认 recent。
+ * FORECAST_BASELINE_HOLIDAYS（逗号分隔的节日名，命中即 recent）优先；
+ * FORECAST_BASELINE_DEFAULT=p75 时全局回退 p75（其余值保持 recent）。
+ */
+export function defaultBaseline(holiday: string): Baseline {
+    const gray = (process.env.FORECAST_BASELINE_HOLIDAYS ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+    if (gray.includes(holiday)) return 'recent'
+    return (process.env.FORECAST_BASELINE_DEFAULT ?? '').trim() === 'p75' ? 'p75' : 'recent'
+}
+
 // 允许查询的年份白名单
 export const YEARS = [2023, 2024, 2025, 2026] as const
 

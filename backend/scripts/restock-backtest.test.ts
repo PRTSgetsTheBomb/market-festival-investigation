@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { recentFailureReason, recentWindow, weekdayCounts } from '../lib/recentBaseline'
 import { test } from 'node:test'
 import { add, dates, empty, labels, merge, metrics, percentile, productionPercentile, recentBase, screen, selectCleanBaseline, shift, significant, stage, weekday } from './restock-backtest-core'
 
@@ -87,4 +88,33 @@ test('prior-year fallback must also avoid collisions and missing dates', () => {
     assert.deepEqual(blocked.fallbackBlockingHolidays, ['event'])
     available.delete('2025-03-17')
     assert.equal(selectCleanBaseline('2026-04-01', '2025-04-01', [long], available).source, 'unavailable')
+})
+
+test('recent window falls back with a specific reason', () => {
+    const days = dates('2024-01-01', '2024-01-07')
+    const covered = new Set(days)
+    const obs = [1, 1, 1, 1, 1, 1, 1]
+    const base = { start: '2024-01-01', allDays: days, covered, observedByWeekday: obs, historyStart: '2022-12-01' }
+    assert.equal(recentFailureReason({ ...base, start: '2022-11-15' }), 'recent_before_snapshot')
+    assert.equal(recentFailureReason({ ...base, covered: new Set(days.slice(0, 6)) }), 'recent_calendar_gap')
+    assert.equal(recentFailureReason({ ...base, observedByWeekday: [1, 1, 0, 1, 1, 1, 1] }), 'recent_weekday_gap')
+    assert.equal(recentFailureReason(base), null)
+})
+
+test('recent window spans the 56 days before cutoff and counts weekdays', () => {
+    const win = recentWindow('2024-01-15')
+    assert.equal(win.start, '2023-11-20')
+    assert.equal(win.end, '2024-01-14')
+    assert.equal(win.allDays.length, 56)
+    assert.equal(win.allDays[0], '2023-11-20')
+    assert.equal(win.allDays[55], '2024-01-14')
+    // 跨闰日：2024-02-29 必须算进去
+    const leap = recentWindow('2024-03-01')
+    assert.equal(leap.start, '2024-01-05')
+    assert.equal(leap.end, '2024-02-29')
+    assert.equal(leap.allDays.length, 56)
+    assert.equal(recentWindow('2023-03-01', 28).allDays.length, 28)
+    // 0 = Sunday：2024-01-01 是周一
+    assert.deepEqual(weekdayCounts(dates('2024-01-01', '2024-01-03')), [0, 1, 1, 1, 0, 0, 0])
+    assert.deepEqual(weekdayCounts(dates('2024-01-01', '2024-02-25')), [8, 8, 8, 8, 8, 8, 8])
 })

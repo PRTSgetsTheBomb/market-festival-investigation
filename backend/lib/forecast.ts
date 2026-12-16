@@ -1,5 +1,6 @@
 import { q } from './db'
 import { buildWindow, type Window } from './holidays'
+import { dates, recentBase, recentWindow, shift, weekdayCounts, RECENT_DAYS, recentFailureReason } from './recentBaseline'
 
 /**
  * 可用历史区间 = 库里真实的覆盖范围（c_daily_store / c_daily_sku 都是 2022-12-01 起，1,422 行）。
@@ -12,6 +13,8 @@ export const HISTORY_START = '2022-12-01'
 export const HISTORY_END = '2026-10-22'
 
 export interface ForecastParams {
+    /** 基线算法：p75 = 历史年分位数（现状），recent = cutoff 前 56 天按星期几的运行率 */
+    baseline?: 'p75' | 'recent'
     holiday: string
     targetYr: number
     growth: number
@@ -61,10 +64,12 @@ export interface ForecastRow {
     confidence: 'high' | 'low'
     /** 历史窗口销量最高 / 最低 ≥ 2 倍：分位数不可靠，需要人工判断 */
     volatile: boolean
-    /** base_qty 的来源：quantile = 按品类分位，last_year = 样本不足时直接取最近一年 */
-    method: 'quantile' | 'last_year'
+    /** base_qty 的来源：quantile = 按品类分位，last_year = 样本不足时直接取最近一年，或者使用recent算法计算 */
+    method: 'quantile' | 'last_year' | 'recent'
     outlier: boolean
     actual_qty: number | null
+    /** recent 基线：最近 56 天（剔除 focal days）按周汇总的销量，8 个桶、旧→新；仅 method === 'recent' 时存在 */
+    recent_weekly?: number[]
 }
 
 export interface GroupRow {
@@ -272,7 +277,7 @@ function buildInsights(c: InsightContext): Insight[] {
             `Every line is then rounded up to whole cartons, so the recommended figure is a purchase quantity rather than a demand forecast. ` +
             (p50Row
                 ? `Example: ${p50Row.product_code}${p50Row.name ? ` ${p50Row.name.slice(0, 34)}` : ''} is ordered at ${enNum(p50Row.order_qty)} units, ` +
-                  `below its best year of ${enNum(Math.max(...p50Row.hist.map((h) => h.qty)))} — that gap is the waste we deliberately avoid.`
+                `below its best year of ${enNum(Math.max(...p50Row.hist.map((h) => h.qty)))} — that gap is the waste we deliberately avoid.`
                 : `The gap between median and P75 is where the demand risk is absorbed.`),
     })
 
@@ -389,6 +394,78 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     const targetInRange = target.d_window_start >= HISTORY_START && target.d_window_end <= HISTORY_END
     const actual = targetInRange ? await windowQty(target.d_window_start, target.d_window_end) : null
 
+    // ── recent 基线：cutoff 前 56 天按星期几的运行率 ──
+    // 只有 baseline === 'recent' 才算，默认路径不增加任何查询。
+    // 任一校验不通过就整单回退到 p75/p50，并记录原因（不做部分 SKU 回退）。
+    const baseline = params.baseline ?? 'p75'
+    let recent: { sales: Map<string, number[]>; weekly: Map<string, number[]>; observedByWeekday: number[]; targetByWeekday: number[] } | null = null
+    let recentInfo: {
+        method: 'recent'
+        window_days: number
+        cutoff: string
+        recent_start: string
+        recent_end: string
+        observed_days: number
+        excluded_focal_days: string[]
+        fallback: string | null
+    } | null = null
+    if (baseline === 'recent') {
+        const cutoff = target.d_window_start <= HISTORY_END ? target.d_window_start : shift(HISTORY_END, 1)
+        const win = recentWindow(cutoff)
+        const events = await q<{ d_start: string; d_end: string }>(`SELECT d_start, d_end FROM c_event`)
+        const focalDays = new Set(events.flatMap((e) => dates(e.d_start, e.d_end)))
+        const excludedFocalDays = win.allDays.filter((d) => focalDays.has(d))
+        const recently = win.allDays.filter((d) => !focalDays.has(d))
+        const observedByWeekday = weekdayCounts(recently)
+        const covered = new Set((await q<{ d: string }>(
+            `SELECT d FROM c_daily_store WHERE d BETWEEN ? AND ?`, [win.start, win.end],
+        )).map((r) => r.d))
+        const failure = recentFailureReason({
+            start: win.start, allDays: win.allDays, covered, observedByWeekday, historyStart: HISTORY_START,
+        })
+        recentInfo = {
+            method: 'recent',
+            window_days: RECENT_DAYS,
+            cutoff,
+            recent_start: win.start,
+            recent_end: win.end,
+            observed_days: recently.length,
+            excluded_focal_days: excludedFocalDays,
+            fallback: failure,
+        }
+        if (failure == null) {
+            const targetByWeekday = weekdayCounts(dates(target.d_window_start, target.d_window_end))
+            const rows = await q<{ code: string; dow: number; qty: number }>(
+                `SELECT product_code AS code, DAYOFWEEK(d) - 1 AS dow, SUM(qty) AS qty
+                   FROM c_daily_sku
+                  WHERE d BETWEEN ? AND ? AND d IN (?)
+                  GROUP BY product_code, DAYOFWEEK(d)`,
+                [win.start, win.end, recently],
+            )
+            const sales = new Map<string, number[]>()
+            for (const r of rows) {
+                let arr = sales.get(r.code)
+                if (!arr) sales.set(r.code, (arr = Array(7).fill(0) as number[]))
+                arr[Number(r.dow)] = Number(r.qty)
+            }
+            const weekRows = await q<{ code: string; wk: number; qty: number }>(
+                `SELECT product_code AS code, FLOOR(DATEDIFF(d, ?) / 7) AS wk, SUM(qty) AS qty
+                   FROM c_daily_sku
+                  WHERE d BETWEEN ? AND ? AND d IN (?)
+                  GROUP BY product_code, wk`,
+                [win.start, win.start, win.end, recently],
+            )
+            const weekly = new Map<string, number[]>()
+            for (const r of weekRows) {
+                let arr = weekly.get(r.code)
+                if (!arr) weekly.set(r.code, (arr = Array(8).fill(0) as number[]))
+                arr[Number(r.wk)] = Number(r.qty)
+            }
+            recent = { sales, weekly, observedByWeekday, targetByWeekday }
+        }
+    }
+
+
     // 显著性：近 N 年里至少 min(2, N) 年的 lift ratio ≥ 1.2
     const liftRows = await q<{ code: string; n_yrs: number; good: number; avg_ratio: number | null }>(
         `SELECT product_code AS code, COUNT(*) AS n_yrs,
@@ -427,6 +504,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
         quantile: number
         outlier: boolean
         actual: number | null
+        method: ForecastRow['method']
     }
 
     const candidates: Cand[] = []
@@ -460,10 +538,13 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
 
         const qp = quantileFor(info.biz_group, info.name)
         const sorted = [...values].sort((a, b) => a - b)
-        // 少于三年的样本，分位插值会被最高那年拉高：quantile([8, 477], P75) = 359.75。
-        // 两年样本直接用最近一年，更接近"这家店明年大概卖多少"。
-        const method: ForecastRow['method'] = values.length >= 3 ? 'quantile' : 'last_year'
-        const base = method === 'quantile' ? quantile(sorted, qp) : values[values.length - 1]
+        const quantileMethod: ForecastRow['method'] = values.length >= 3 ? 'quantile' : 'last_year'
+        const method: ForecastRow['method'] = recent ? 'recent' : quantileMethod
+        const base = recent
+            ? recentBase(recent.sales.get(code) ?? [], recent.observedByWeekday, recent.targetByWeekday)
+            : quantileMethod === 'quantile'
+                ? quantile(sorted, qp)
+                : values[values.length - 1]
         const predicted = base * (1 + growth)
 
         let outlier = false
@@ -485,6 +566,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             quantile: qp,
             outlier,
             actual: actual ? (actual.get(code) ?? 0) : null,
+            method,
         })
     }
 
@@ -570,9 +652,10 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
                 if (Math.max(...positive) < 30) return false
                 return Math.max(...positive) / Math.min(...positive) >= 2
             })(),
-            method: c.hist.length >= 3 ? 'quantile' : 'last_year',
+            method: c.method,
             outlier: c.outlier,
             actual_qty: c.actual == null ? null : Math.round(c.actual * 100) / 100,
+            recent_weekly: recent ? (recent.weekly.get(c.code) ?? Array(8).fill(0) as number[]) : undefined,
         })
     }
 
@@ -678,7 +761,9 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             supported: true,
             window: target,
             history_years: historyYears,
-            params: { growth, min_amount: minAmount, limit, sell_through: params.sellThrough, sort: params.sort ?? 'order_qty', dir: params.dir ?? 'desc', rounding: 'unit' },
+            params: { growth, min_amount: minAmount, limit, sell_through: params.sellThrough, sort: params.sort ?? 'order_qty', dir: params.dir ?? 'desc', rounding: 'unit', baseline },
+            // 只有 recent 路径才有这段窗口信息；p75 不输出
+            ...(recentInfo ? { baseline: recentInfo } : {}),
             profit_basis:
                 'revenue = sold units × retail price, where sold = order × sell-through; profit = revenue − the cost of the whole order, so units that do not sell are charged instead of being carried. Leftover value is reported separately. Both sides are GST-inclusive.',
             totals: {
