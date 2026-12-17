@@ -71,6 +71,18 @@ export interface ForecastRow {
     actual_qty: number | null
     /** recent 基线：最近 56 天（剔除 focal days）按周汇总的销量，8 个桶、旧→新；仅 method === 'recent' 时存在 */
     recent_weekly?: number[]
+    /** Latest history-year phase evidence from c_sku_phase (before / during / after). */
+    evidence_status?: string | null
+    qty_before?: number | null
+    qty_during?: number | null
+    qty_after?: number | null
+    sales_before?: number | null
+    sales_during?: number | null
+    sales_after?: number | null
+    base_qty_per_day?: number | null
+    base_sales_per_day?: number | null
+    qty_uplift?: number | null
+    qty_ratio?: number | null
 }
 
 export interface GroupRow {
@@ -471,12 +483,20 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     }
 
 
-    // 显著性：近 N 年里至少 min(2, N) 年的 lift ratio ≥ 1.2
-    const liftRows = await q<{ code: string; n_yrs: number; good: number; avg_ratio: number | null }>(
+    // 显著性：金额与件数双指标都要有增量（c_sku_phase）。
+    // 每个历史年都必须有节中销量且倍率可比；零基线/零销量年份不算可比证据。
+    const liftRows = await q<{
+        code: string; n_yrs: number; active_yrs: number; valid_yrs: number; manual: number
+        good_both: number; avg_sales_ratio: number | null; avg_qty_ratio: number | null
+    }>(
         `SELECT product_code AS code, COUNT(*) AS n_yrs,
-                SUM(CASE WHEN ratio >= 1.2 THEN 1 ELSE 0 END) AS good,
-                AVG(ratio) AS avg_ratio
-           FROM c_sku_lift
+                SUM(CASE WHEN qty_during > 0 THEN 1 ELSE 0 END) AS active_yrs,
+                SUM(CASE WHEN sales_ratio IS NOT NULL AND qty_ratio IS NOT NULL THEN 1 ELSE 0 END) AS valid_yrs,
+                SUM(CASE WHEN evidence_status = 'manual_price' THEN 1 ELSE 0 END) AS manual,
+                SUM(CASE WHEN sales_ratio >= 1.2 AND qty_ratio >= 1.2 THEN 1 ELSE 0 END) AS good_both,
+                AVG(CASE WHEN sales_ratio IS NOT NULL AND qty_ratio IS NOT NULL THEN sales_ratio END) AS avg_sales_ratio,
+                AVG(CASE WHEN sales_ratio IS NOT NULL AND qty_ratio IS NOT NULL THEN qty_ratio END) AS avg_qty_ratio
+           FROM c_sku_phase
           WHERE holiday = ? AND yr IN (?)
           GROUP BY product_code`,
         [holiday, historyYears],
@@ -484,12 +504,18 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     const significant = new Set<string>()
     const nYears = historyYears.length
     for (const r of liftRows) {
-        // 必须每个历史年都有记录：只卖过一年的商品不是"季节性稳定"，而是"样本不足"。
-        // 之前用 min(2, n) 会让单年商品凭一次 ratio 就入选。
+        // 必须每个历史年都有记录且有节中销量；只卖过一年的商品不是"季节性稳定"。
         if (Number(r.n_yrs) < nYears) continue
-        // 方案 B：各年 ratio 的均值 ≥ 1.2，至少一年真的超过 1.2。
-        // 比“每年都要 ≥ 1.2”宽松，避免某个商品只差一点就被整条剔除。
-        if (Number(r.avg_ratio ?? 0) >= 1.2 && Number(r.good) >= 1) significant.add(r.code)
+        if (Number(r.active_yrs) < nYears || Number(r.valid_yrs) < nYears) continue
+        if (Number(r.manual) > 0) continue
+        // 件数与金额的平均倍率都 ≥ 1.2，且至少一年两项同时 ≥ 1.2。
+        if (
+            Number(r.avg_sales_ratio ?? 0) >= 1.2 &&
+            Number(r.avg_qty_ratio ?? 0) >= 1.2 &&
+            Number(r.good_both) >= 1
+        ) {
+            significant.add(r.code)
+        }
     }
 
     // 汇总所有历史年出现过的 SKU
@@ -516,6 +542,24 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     let notSignificant = 0
     let notSoldLastYear = 0
     const lastYear = historyYears[historyYears.length - 1]
+    // Latest history-year phase evidence for the purchase cards (best-effort; absent rows stay null).
+    const phaseRows = await q<{
+        product_code: string
+        evidence_status: string
+        qty_before: number; qty_during: number; qty_after: number
+        sales_before: number; sales_during: number; sales_after: number
+        base_qty_per_day: number; base_sales_per_day: number
+        qty_uplift: number | null; qty_ratio: number | null
+    }>(
+        `SELECT product_code, evidence_status,
+                qty_before, qty_during, qty_after,
+                sales_before, sales_during, sales_after,
+                base_qty_per_day, base_sales_per_day, qty_uplift, qty_ratio
+           FROM c_sku_phase
+          WHERE holiday = ? AND yr = ?`,
+        [holiday, lastYear],
+    )
+    const phaseMap = new Map(phaseRows.map((r) => [r.product_code, r]))
     for (const code of allCodes) {
         if (code === '291874') continue // manual-price 占位商品
         if (!significant.has(code)) {
@@ -661,6 +705,23 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             outlier: c.outlier,
             actual_qty: c.actual == null ? null : Math.round(c.actual * 100) / 100,
             recent_weekly: recent ? (recent.weekly.get(c.code) ?? Array(8).fill(0) as number[]) : undefined,
+            ...(() => {
+                const ev = phaseMap.get(c.code)
+                if (!ev) return {}
+                return {
+                    evidence_status: ev.evidence_status,
+                    qty_before: ev.qty_before,
+                    qty_during: ev.qty_during,
+                    qty_after: ev.qty_after,
+                    sales_before: ev.sales_before,
+                    sales_during: ev.sales_during,
+                    sales_after: ev.sales_after,
+                    base_qty_per_day: ev.base_qty_per_day,
+                    base_sales_per_day: ev.base_sales_per_day,
+                    qty_uplift: ev.qty_uplift,
+                    qty_ratio: ev.qty_ratio,
+                }
+            })(),
         })
     }
 

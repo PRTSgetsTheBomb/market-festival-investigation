@@ -163,3 +163,16 @@ export function readDir(v: string | null, def: 'asc' | 'desc' = 'desc'): 'asc' |
     if(v !== 'asc' && v !== 'desc') throw new HttpError(400, `unknown direction: ${v}`)
     return v
 }
+
+// 单品证据状态白名单（c_sku_phase.evidence_status）
+export const EVIDENCE_STATUSES = [
+    'ok', 'zero_baseline', 'pre_stock', 'price_up', 'manual_price',
+    'new_product', 'zero_sales', 'no_data', 'manual_review',
+] as const
+export function readEvidenceStatus(v: string | null): string | undefined {
+    if(!v) return undefined
+    if(!(EVIDENCE_STATUSES as readonly string[]).includes(v)) {
+        throw new HttpError(400, `unknown evidence status: ${v}`)
+    }
+    return v
+}

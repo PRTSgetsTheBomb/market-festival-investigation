@@ -123,6 +123,16 @@ bash backend/scripts/smoke.sh http://localhost:3001
 
 前端 Restock 页的 Baseline 下拉：`Server default`（不传参，跟随服务端默认）、`Recent 56 days`、`History quantile`。
 
+### 单品阶段证据（`c_sku_phase`）
+
+`c_sku_phase` 按 `holiday × yr × product_code` 汇总节前 / 节中 / 节后的件数与金额，并给出平日基线日均、件数/金额增量与倍率。节中只统计冲突归属规则 A 判给本节日核心日（见「冲突日归属」），AFL Grand Final 2023/2026 因核心日归 Zhongqiu 而无行。
+
+- 重建：`cd backend && npm run phase:build`（`backend/scripts/build-sku-phase.mjs`，约 3–4 分钟；按节日-年逐个做连续日期范围扫描，避免把 2,268 行日历直接 JOIN 533 万行日表）
+- 表结构：`backend/scripts/sku-phase.sql`
+- `evidence_status`：`ok`（件数、金额倍率均 ≥1.2）、`zero_baseline`（平日零销量，倍率不可用）、`pre_stock`（节前高于基线 10% 且节中倍率 <1.2）、`price_up`（金额增但件数未增且均价上涨 >10%）、`manual_price`（291874 占位，默认从排行与候选中剔除）、`new_product`、`zero_sales`、`no_data`、`manual_review`
+- `/api/top-products`：响应行新增 `qty_before/during/after`、`sales_before/during/after`、`base_qty_per_day/base_sales_per_day`、`qty_uplift/qty_ratio`、`evidence_status`；支持 `evidence_status=pre_stock` 等筛选（按 `qty_before` 降序），默认排除 `manual_price`
+- `/api/forecast`：候选筛选改为同时要求件数与金额倍率 ≥1.2，且每个历史年都有节中销量与可比倍率；`rows[]` 附带最近历史年的阶段证据字段，`rows[]`/CSV 新增 `evidence_status` 与阶段列
+
 ### 离线逐 SKU 回测（2026）
 
 ```bash

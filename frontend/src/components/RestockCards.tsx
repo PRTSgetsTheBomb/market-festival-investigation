@@ -45,7 +45,7 @@ export default function RestockCards({ lines, cards, sort, onSort, onReview }: P
                     <td><div className="rp-product">
                         {src ? <ThumbPreview src={src} alt={row.name ?? row.product_code} /> : <span aria-hidden="true">{initialOf(row.name, row.product_code)}</span>}
                         <button onClick={() => onReview(item)}><strong title={row.name ?? row.product_code}>{row.name ?? row.product_code}</strong>
-                            <small>{row.product_code} · {row.biz_group}</small></button>
+                            <small>{row.product_code} · {row.biz_group}{row.evidence_status && <> · <span className={`rp-ev rp-ev-${row.evidence_status}`}>{row.evidence_status}</span></>}</small></button>
                     </div></td>
                     <td data-label="Forecast">{num(demand)}{item.gap && <small>Alt. {num(item.other?.order_qty)}</small>}</td>
                     <td data-label="Available"><button className="rp-text" aria-label={`Edit stock for ${row.product_code}`} onClick={() => onReview(item)}>{num(stock)}</button>

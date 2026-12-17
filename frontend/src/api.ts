@@ -28,6 +28,18 @@ export interface TopProductRow {
     flag: string
     /** product.ImageLoadPath 原样透传（/images/<uuid>_blob），没有图为 null */
     image_path: string | null
+    /** c_sku_phase 阶段证据（旧接口兼容，均为可选） */
+    qty_before?: number
+    qty_during?: number
+    qty_after?: number
+    sales_before?: number
+    sales_during?: number
+    sales_after?: number
+    base_qty_per_day?: number
+    base_sales_per_day?: number
+    qty_uplift?: number | null
+    qty_ratio?: number | null
+    evidence_status?: string
 }
 
 /** 图片服务器地址：库里只存 product.ImageLoadPath 的相对路径，文件不在数据库里。
@@ -96,6 +108,18 @@ export interface ForecastRow {
     volatile: boolean
     outlier: boolean
     actual_qty: number | null
+    /** Latest history-year phase evidence from c_sku_phase */
+    evidence_status?: string | null
+    qty_before?: number | null
+    qty_during?: number | null
+    qty_after?: number | null
+    sales_before?: number | null
+    sales_during?: number | null
+    sales_after?: number | null
+    base_qty_per_day?: number | null
+    base_sales_per_day?: number | null
+    qty_uplift?: number | null
+    qty_ratio?: number | null
 }
 
 export interface ForecastGroup {
@@ -264,7 +288,7 @@ export const api = {
     comparison: (holiday: string, yr?: number) =>
         get<ComparisonRow>('/comparison', { holiday, yr }),
 
-    topProducts: (holiday: string, yr: number, limit = 20, dir: 'asc' | 'desc' = 'desc', minDuring = 0, bizGroup?: string) =>
+    topProducts: (holiday: string, yr: number, limit = 20, dir: 'asc' | 'desc' = 'desc', minDuring = 0, bizGroup?: string, evidenceStatus?: string) =>
         get<TopProductRow>('/top-products', {
             holiday,
             yr,
@@ -273,6 +297,7 @@ export const api = {
             // 0 表示不设门槛，别把 min_during=0 发过去，省得后端当成显式条件
             min_during: minDuring > 0 ? minDuring : undefined,
             biz_group: bizGroup,
+            evidence_status: evidenceStatus,
         }),
 
     forecast: (

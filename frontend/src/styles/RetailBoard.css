@@ -179,6 +179,12 @@
 .board-mover-table .num.is-down { color: #b42318; }
 .board-mover-table .muted { color: #6e7781; }
 .board-mover-table tr.is-placeholder { opacity: 0.5; font-style: italic; }
+.board-mover-table .ev-badge { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 600; white-space: nowrap; background: #eef2f7; color: #57606a; }
+.board-mover-table .ev-ok { background: #e6f4ea; color: #1a7f37; }
+.board-mover-table .ev-pre_stock { background: #f1edff; color: #6b47c9; }
+.board-mover-table .ev-price_up, .board-mover-table .ev-zero_baseline { background: #fff4df; color: #b26a00; }
+.board-mover-table .ev-manual_price { background: #f1f3f6; color: #8b95a5; }
+.board-mover-table .ev-zero_sales, .board-mover-table .ev-no_data, .board-mover-table .ev-new_product, .board-mover-table .ev-manual_review { background: #f1f3f6; color: #647084; }
 /* 名字最长的是 "만금이 양념 LA갈비 800G MANKEUMI SEASONED LA BEEF RIB"，
    超出就省略号，完整名字放 title 里 */
 /* 商品名 + 缩略图：图片服务器可能超时，缩略图固定占位，名字不会被挤跳 */

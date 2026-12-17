@@ -101,36 +101,56 @@ export async function getTopProducts(
     dir: 'asc' | 'desc' = 'desc',
     minDuring = 0,
     bizGroup?: string,
+    status?: string,
 ): Promise<TopProductRow[]> {
-    // c_sku_lift is precomputed over the whole core window; a year whose core
+    // c_sku_phase is precomputed over the whole core window; a year whose core
     // day is owned by another holiday has no uncontested during sample.
     if ((await conflictExclusions(holiday)).years.includes(yr)) return []
     const params: unknown[] = [holiday, yr]
     let extra = ''
     if(minDuring > 0) {
-        extra += ' AND l.during_sales >= ?'
+        extra += ' AND l.sales_during >= ?'
         params.push(minDuring)
     }
     if(bizGroup) {
         extra += ` AND ${CATEGORY_EXPR} = ?`
         params.push(bizGroup)
     }
+    if(status) {
+        extra += ' AND l.evidence_status = ?'
+        params.push(status)
+    } else {
+        // 手工价占位商品不是真实 SKU：默认从排行与合计中剔除
+        extra += " AND l.evidence_status <> 'manual_price'"
+    }
     params.push(limit)
+    const order = status === 'pre_stock' ? 'l.qty_before' : 'l.sales_uplift'
     return q<TopProductRow> (
         `SELECT l.product_code, 
                 COALESCE(NULLIF(p.ChineseName, ''), NULLIF(p.KoreanName, ''), p.Description) AS name,
                 ${CATEGORY_EXPR} AS category,
-                ROUND(l.during_sales, 2) AS during_sales,
-                ROUND(l.expect_sales, 2) AS expect_sales,
-                ROUND(l.uplift, 2) AS uplift,
-                l.ratio,
+                ROUND(l.sales_during, 2) AS during_sales,
+                ROUND(l.expected_sales, 2) AS expect_sales,
+                ROUND(l.sales_uplift, 2) AS uplift,
+                l.sales_ratio AS ratio,
                 l.flag,
-                p.ImageLoadPath AS image_path
-        FROM c_sku_lift l
+                p.ImageLoadPath AS image_path,
+                ROUND(l.qty_before, 2) AS qty_before,
+                ROUND(l.qty_during, 2) AS qty_during,
+                ROUND(l.qty_after, 2) AS qty_after,
+                ROUND(l.sales_before, 2) AS sales_before,
+                ROUND(l.sales_during, 2) AS sales_during,
+                ROUND(l.sales_after, 2) AS sales_after,
+                ROUND(l.base_qty_per_day, 2) AS base_qty_per_day,
+                ROUND(l.base_sales_per_day, 2) AS base_sales_per_day,
+                ROUND(l.qty_uplift, 2) AS qty_uplift,
+                l.qty_ratio,
+                l.evidence_status
+        FROM c_sku_phase l
         LEFT JOIN product p ON p.ProductCode = l.product_code
         LEFT JOIN c_category_map m ON m.category_name = p.CategoryName
         WHERE l.holiday = ? AND l.yr = ?${extra}
-        ORDER BY l.uplift ${dir === 'asc' ? 'ASC' : 'DESC'}
+        ORDER BY ${order} ${dir === 'asc' ? 'ASC' : 'DESC'}
         LIMIT ?`,
         params,
     )
@@ -145,6 +165,7 @@ export async function getUpliftTotals(
     yr: number,
     minDuring = 0,
     bizGroup?: string,
+    status?: string,
 ): Promise<UpliftTotalRow> {
     if ((await conflictExclusions(holiday)).years.includes(yr)) {
         return { skus: 0, skus_up: 0, skus_down: 0, net_uplift: 0 }
@@ -152,19 +173,25 @@ export async function getUpliftTotals(
     const params: unknown[] = [holiday, yr]
     let extra = ''
     if(minDuring > 0) {
-        extra += ' AND l.during_sales >= ?'
+        extra += ' AND l.sales_during >= ?'
         params.push(minDuring)
     }
     if(bizGroup) {
         extra += ` AND ${CATEGORY_EXPR} = ?`
         params.push(bizGroup)
     }
+    if(status) {
+        extra += ' AND l.evidence_status = ?'
+        params.push(status)
+    } else {
+        extra += " AND l.evidence_status <> 'manual_price'"
+    }
     const [row] = await q<UpliftTotalRow>(
         `SELECT COUNT(*) AS skus,
-                SUM(l.uplift > 0) AS skus_up,
-                SUM(l.uplift < 0) AS skus_down,
-                ROUND(SUM(l.uplift), 2) AS net_uplift
-           FROM c_sku_lift l
+                SUM(l.sales_uplift > 0) AS skus_up,
+                SUM(l.sales_uplift < 0) AS skus_down,
+                ROUND(SUM(l.sales_uplift), 2) AS net_uplift
+           FROM c_sku_phase l
            LEFT JOIN product p ON p.ProductCode = l.product_code
            LEFT JOIN c_category_map m ON m.category_name = p.CategoryName
           WHERE l.holiday = ? AND l.yr = ?${extra}`,

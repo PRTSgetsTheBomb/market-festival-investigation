@@ -54,7 +54,10 @@ interface Props {
 }
 
 export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDays }: Props) {
-    const [dir, setDir] = useState<'desc' | 'asc'>('desc')
+    const [mode, setMode] = useState<'up' | 'down' | 'pre'>('up')
+    const dir: 'asc' | 'desc' = mode === 'down' ? 'asc' : 'desc'
+    const status = mode === 'pre' ? 'pre_stock' : undefined
+    const minDuring = mode === 'pre' ? 0 : MIN_DURING
     const [rows, setRows] = useState<TopProductRow[]>([])
     const [totals, setTotals] = useState<UpliftTotals | null>(null)
     const [loading, setLoading] = useState(true)
@@ -66,7 +69,7 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDay
         let cancelled = false
         setLoading(true)
         setError(null)
-        api.topProducts(holiday, yr, bizGroup ? LIMIT_FOCUS : LIMIT, dir, MIN_DURING, bizGroup)
+        api.topProducts(holiday, yr, bizGroup ? LIMIT_FOCUS : LIMIT, dir, minDuring, bizGroup, status)
             .then((res) => {
                 if (cancelled) return
                 setRows(res.data)
@@ -81,7 +84,7 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDay
         return () => {
             cancelled = true
         }
-    }, [holiday, yr, dir, bizGroup])
+    }, [holiday, yr, mode, bizGroup])
 
     return (
         <div className="board-movers">
@@ -89,27 +92,24 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDay
                 <span className="board-cat-sub">
                     {loading && rows.length === 0
                         ? 'loading…'
-                        : totals
-                            ? `${signedMoney(totals.net_uplift)} net across ${span} · ${num(totals.skus_up)} SKUs up / ${num(totals.skus_down)} down · ${num(totals.skus)} SKUs above $${MIN_DURING}`
-                            : `${rows.length} SKUs`}
+                        : mode === 'pre'
+                            ? `Pre-stock candidates · ranked by lead-up units · ${num(rows.length)} SKUs`
+                            : totals
+                                ? `${signedMoney(totals.net_uplift)} net across ${span} · ${num(totals.skus_up)} SKUs up / ${num(totals.skus_down)} down · ${num(totals.skus)} SKUs above $${MIN_DURING}`
+                                : `${rows.length} SKUs`}
                 </span>
                 <span className="board-years" role="group" aria-label="Direction">
-                    <button
-                        type="button"
-                        className={dir === 'desc' ? 'board-year is-active' : 'board-year'}
-                        aria-pressed={dir === 'desc'}
-                        onClick={() => setDir('desc')}
-                    >
-                        up
-                    </button>
-                    <button
-                        type="button"
-                        className={dir === 'asc' ? 'board-year is-active' : 'board-year'}
-                        aria-pressed={dir === 'asc'}
-                        onClick={() => setDir('asc')}
-                    >
-                        down
-                    </button>
+                    {(['up', 'down', 'pre'] as const).map((key) => (
+                        <button
+                            key={key}
+                            type="button"
+                            className={mode === key ? 'board-year is-active' : 'board-year'}
+                            aria-pressed={mode === key}
+                            onClick={() => setMode(key)}
+                        >
+                            {key === 'pre' ? 'pre-stock' : key}
+                        </button>
+                    ))}
                 </span>
             </div>
 
@@ -128,11 +128,12 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDay
                                 <th className="col-name">product</th>
                                 {/* 下钻时每行都是同一个品类，这一列只是重复 */}
                                 {!bizGroup && <Head tip={tips.category}>category</Head>}
+                                <Head tip="Units sold in the lead-up / holiday core / tail phases (c_sku_phase)." right>B / D / A</Head>
                                 <Head tip={tips.during} right>during</Head>
                                 <Head tip={tips.expected} right>expected</Head>
                                 <Head tip={tips.uplift} right>uplift</Head>
                                 <Head tip={tips.ratio} right>ratio</Head>
-                                <th>flag</th>
+                                <th>evidence</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -157,24 +158,31 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDay
                                                 <span className={`cat-pill cat-${groupSlug(r.category)}`}>{r.category}</span>
                                             </td>
                                         )}
+                                        <td className="num muted">
+                                            {r.qty_before == null ? '—' : `${num(r.qty_before)} / ${num(r.qty_during ?? 0)} / ${num(r.qty_after ?? 0)}`}
+                                        </td>
                                         <td className="num">{num(r.during_sales)}</td>
                                         <td className="num muted">{num(r.expect_sales)}</td>
                                         <td className={r.uplift < 0 ? 'num strong is-down' : 'num strong is-up'}>
                                             {signedMoney(r.uplift)}
                                         </td>
                                         <td className="num muted">{r.ratio == null ? '—' : r.ratio.toFixed(2)}</td>
-                                        <td className="muted">{r.flag}</td>
+                                        <td>
+                                            <span className={`ev-badge ev-${r.evidence_status ?? 'manual_review'}`}>
+                                                {r.evidence_status ?? '—'}
+                                            </span>
+                                        </td>
                                     </tr>
                                 )
                             })}
                         </tbody>
                         <tfoot>
                             <tr>
-                                <td colSpan={bizGroup ? 8 : 9} className="board-mover-note">
-                                    ratio = during ÷ expected, matched on weekday. flag:
-                                    {' '}<b>spike</b> ≥ 2× · <b>up</b> 1.2–2× · <b>flat</b> 0.8–1.2× · <b>down</b> &lt; 0.8× ·
-                                    {' '}<b>seasonal</b> barely sells outside the holiday · <b>new</b> never sold before it.
-                                    SKUs under ${MIN_DURING} across {span} are hidden — too small to rank.
+                                <td colSpan={bizGroup ? 9 : 10} className="board-mover-note">
+                                    B / D / A = units in lead-up / holiday core / tail (c_sku_phase). Evidence: <b>ok</b> both units & sales ≥ 1.2× ·
+                                    {' '}<b>pre_stock</b> lead-up above baseline while core stays low · <b>price_up</b> sales up but units flat (price rise) ·
+                                    {' '}<b>zero_baseline</b> no normal-day baseline · <b>manual_price</b> placeholder excluded from candidates.
+                                    ratio = during ÷ expected, matched on weekday. SKUs under ${MIN_DURING} across {span} are hidden — too small to rank.
                                 </td>
                             </tr>
                         </tfoot>

@@ -74,13 +74,17 @@ export function csv(lines: Line[], meta: ForecastMeta, basis: Baseline, rate: nu
     const years = meta.history_years ?? []
     const header = ['holiday', 'target_year', 'baseline', 'baseline_end', 'status', 'product_code', 'name', 'biz_group', 'category',
         ...years.map(y => `qty_${y}`), 'method', 'forecast_units', 'alternate_units', 'available_including_incoming', 'suggested_units',
-        'order_qty', 'unit_price', 'planning_cost', 'retail_price', 'sell_through_pct', 'sold_qty', 'leftover_qty', 'leftover_cost', 'sales', 'gross_profit', 'stock_source']
+        'order_qty', 'unit_price', 'planning_cost', 'retail_price', 'sell_through_pct', 'sold_qty', 'leftover_qty', 'leftover_cost', 'sales', 'gross_profit', 'stock_source',
+        'evidence_status', 'qty_before', 'qty_during', 'qty_after', 'sales_before', 'sales_during', 'sales_after', 'base_qty_per_day', 'base_sales_per_day', 'qty_uplift', 'qty_ratio']
     const rows = lines.filter(l => !confirmedOnly || l.confirmed).map(l => {
         const r = l.row
         return [meta.holiday, meta.target_yr, basis, basis === 'recent' ? meta.baseline?.recent_end : '', l.status, r.product_code, r.name, r.biz_group, r.category,
             ...years.map(y => r.hist.find(h => h.yr === y)?.qty), r.method, l.demand, l.other?.order_qty, l.stock, l.suggestion,
             l.quantity, l.price, l.cost, r.retail_price, rate, l.sold, l.leftover, l.balance, l.sales, l.profit,
-            l.stockAssumed ? 'assumed_zero' : 'manual'].map(escape).join(',')
+            l.stockAssumed ? 'assumed_zero' : 'manual',
+            r.evidence_status ?? '', r.qty_before ?? '', r.qty_during ?? '', r.qty_after ?? '',
+            r.sales_before ?? '', r.sales_during ?? '', r.sales_after ?? '',
+            r.base_qty_per_day ?? '', r.base_sales_per_day ?? '', r.qty_uplift ?? '', r.qty_ratio ?? ''].map(escape).join(',')
     })
     return [header.join(','), ...rows].join('\r\n')
 }

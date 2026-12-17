@@ -32,6 +32,17 @@ export interface TopProductRow {
     /** product.ImageLoadPath 原样透传（/images/<uuid>_blob），NULL 表示没有图；
      *  前端拼上图片服务器地址渲染缩略图 */
     image_path: string | null 
+    qty_before: number
+    qty_during: number
+    qty_after: number
+    sales_before: number
+    sales_during: number
+    sales_after: number
+    base_qty_per_day: number
+    base_sales_per_day: number
+    qty_uplift: number | null
+    qty_ratio: number | null
+    evidence_status: string
 }
 
 // 同比（YoY）数据接口

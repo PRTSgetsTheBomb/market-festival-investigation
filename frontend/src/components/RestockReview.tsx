@@ -45,6 +45,11 @@ export default function RestockReview({ item, basis, rate, save, close }: Review
             <div className="rp-body">
                 <h2>{row.name ?? row.product_code}</h2>
                 <small>{row.product_code} · {row.biz_group} · {row.category}</small>
+                {row.evidence_status && <p className="rp-note">
+                    Phase evidence (latest history year): <b>{row.evidence_status}</b>
+                    {row.qty_before != null && ` · lead-up ${num(row.qty_before)} / core ${num(row.qty_during ?? 0)} / tail ${num(row.qty_after ?? 0)} units`}
+                    {row.base_qty_per_day != null && ` · normal day ${num(row.base_qty_per_day, 1)} units`}
+                </p>}
                 <div className="rp-pair">
                     <div><small>{basisName(basis)}</small><strong>{num(item.demand)} units</strong></div>
                     <div><small>{basisName(alternate)}</small><strong>{other ? `${num(other.order_qty)} units` : 'Not listed'}</strong></div>
