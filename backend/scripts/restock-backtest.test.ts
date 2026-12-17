@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { recentFailureReason, recentWindow, weekdayCounts } from '../lib/recentBaseline'
+import { resolveConflicts } from '../lib/conflictRules'
 import { test } from 'node:test'
 import { add, dates, empty, labels, merge, metrics, percentile, productionPercentile, recentBase, screen, selectCleanBaseline, shift, significant, stage, weekday } from './restock-backtest-core'
 
@@ -117,4 +118,48 @@ test('recent window spans the 56 days before cutoff and counts weekdays', () => 
     // 0 = Sunday：2024-01-01 是周一
     assert.deepEqual(weekdayCounts(dates('2024-01-01', '2024-01-03')), [0, 1, 1, 1, 0, 0, 0])
     assert.deepEqual(weekdayCounts(dates('2024-01-01', '2024-02-25')), [8, 8, 8, 8, 8, 8, 8])
+})
+
+test('conflict rule A: lower tier wins a shared core date', () => {
+    const res = resolveConflicts([
+        { holiday: 'Zhongqiu', yr: 2026, d_start: '2026-09-25', d_end: '2026-09-27', tier: 1 },
+        { holiday: 'AFL Grand Final', yr: 2026, d_start: '2026-09-25', d_end: '2026-09-25', tier: 2 },
+    ])
+    assert.equal(res.owners['2026-09-25'], 'Zhongqiu')
+    assert.deepEqual(res.lostCoreDates['AFL Grand Final'], ['2026-09-25'])
+    assert.deepEqual(res.lostYears['AFL Grand Final'], [2026])
+    assert.equal(res.lostCoreDates['Zhongqiu'], undefined)
+})
+
+test('conflict rule A: same tier breaks by core sales then holiday name', () => {
+    const sameDay = resolveConflicts([
+        { holiday: 'Kings Birthday', yr: 2024, d_start: '2024-06-10', d_end: '2024-06-10', tier: 3 },
+        { holiday: 'Duanwu', yr: 2024, d_start: '2024-06-10', d_end: '2024-06-10', tier: 3 },
+    ])
+    assert.equal(sameDay.owners['2024-06-10'], 'Duanwu')
+    assert.deepEqual(sameDay.lostYears['Kings Birthday'], [2024])
+
+    const bySales = resolveConflicts(
+        [
+            { holiday: 'A', yr: 2024, d_start: '2024-06-10', d_end: '2024-06-11', tier: 3 },
+            { holiday: 'B', yr: 2024, d_start: '2024-06-10', d_end: '2024-06-10', tier: 3 },
+        ],
+        { 'A|2024': 50, 'B|2024': 100 },
+    )
+    assert.equal(bySales.owners['2024-06-10'], 'B')
+    // A still owns its second core date, so it is not a lost year.
+    assert.deepEqual(bySales.lostCoreDates.A, ['2024-06-10'])
+    assert.equal(bySales.lostYears.A, undefined)
+})
+
+test('conflict rule A leaves uncontested core dates untouched', () => {
+    const res = resolveConflicts([
+        { holiday: 'Zhongqiu', yr: 2023, d_start: '2023-09-29', d_end: '2023-09-29', tier: 1 },
+        { holiday: 'AFL Grand Final', yr: 2023, d_start: '2023-09-29', d_end: '2023-09-29', tier: 2 },
+        { holiday: 'Zhongqiu', yr: 2024, d_start: '2024-09-17', d_end: '2024-09-17', tier: 1 },
+    ])
+    assert.deepEqual(res.lostCoreDates['AFL Grand Final'], ['2023-09-29'])
+    assert.deepEqual(res.lostYears['AFL Grand Final'], [2023])
+    assert.equal(res.owners['2024-09-17'], undefined)
+    assert.equal(res.lostCoreDates['Zhongqiu'], undefined)
 })

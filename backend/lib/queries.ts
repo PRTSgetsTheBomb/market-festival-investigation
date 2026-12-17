@@ -1,4 +1,5 @@
 import { q } from './db'
+import { conflictExclusions } from './conflicts'
 import type { BaselineRow, ComparisonRow, TopProductRow, TrendRow, UpliftTotalRow, YoyRow } from './types'
 
 // 定义常用表名，方便统一修改
@@ -7,6 +8,9 @@ const GRP = 'c_daily_group'
 
 /** 获取节假日窗口内的每日趋势数据（可按业务组、年份过滤）；不传年份就返回所有年份 */
 export async function getTrend(holiday: string, bizGroup?: string, yr?: number): Promise<TrendRow[]> {
+    // Core dates owned by another (higher-priority) holiday are not this holiday's sample.
+    const lost = (await conflictExclusions(holiday)).dates
+    const lostFilter = lost.length ? ` AND c.d NOT IN (${lost.map(() => '?').join(',')})` : ''
     if(bizGroup) {
         const params: unknown[] = [holiday, bizGroup]
         let where = 'c.holiday = ? AND g.biz_group = ?'
@@ -14,6 +18,8 @@ export async function getTrend(holiday: string, bizGroup?: string, yr?: number):
             where += ' AND c.yr = ?'
             params.push(yr)
         }
+        where += lostFilter
+        params.push(...lost)
         return q<TrendRow> (
             `SELECT c.d, c.day_offset, c.holiday_phase, c.yr, g.biz_group,
                     ROUND(g.sales, 2) AS sales, ROUND(g.qty, 2) AS qty
@@ -31,6 +37,8 @@ export async function getTrend(holiday: string, bizGroup?: string, yr?: number):
         where += ' AND c.yr = ?'
         params.push(yr)
     }
+    where += lostFilter
+    params.push(...lost)
     return q<TrendRow> (
         `SELECT c.d, c.day_offset, c.holiday_phase, c.yr,
             ROUND(SUM(g.sales), 2) AS sales, ROUND(SUM(g.qty), 2) AS qty
@@ -45,12 +53,18 @@ export async function getTrend(holiday: string, bizGroup?: string, yr?: number):
 
 /** 获取按星期几调整后的对比指数 */
 export async function getComparison(holiday: string, yr?: number): Promise<ComparisonRow[]> {
+    const lost = (await conflictExclusions(holiday)).years
+    if (yr != null && lost.includes(yr)) return []
     const params: unknown[] = [holiday]
     let where = 'holiday = ?'
     if(yr) {
         // 动态拼接年份条件
         where += ' AND yr = ?'
         params.push(yr)
+    }
+    if(lost.length) {
+        where += ` AND yr NOT IN (${lost.map(() => '?').join(',')})`
+        params.push(...lost)
     }
     return q<ComparisonRow> (
         `SELECT biz_group, days,
@@ -88,6 +102,9 @@ export async function getTopProducts(
     minDuring = 0,
     bizGroup?: string,
 ): Promise<TopProductRow[]> {
+    // c_sku_lift is precomputed over the whole core window; a year whose core
+    // day is owned by another holiday has no uncontested during sample.
+    if ((await conflictExclusions(holiday)).years.includes(yr)) return []
     const params: unknown[] = [holiday, yr]
     let extra = ''
     if(minDuring > 0) {
@@ -129,6 +146,9 @@ export async function getUpliftTotals(
     minDuring = 0,
     bizGroup?: string,
 ): Promise<UpliftTotalRow> {
+    if ((await conflictExclusions(holiday)).years.includes(yr)) {
+        return { skus: 0, skus_up: 0, skus_down: 0, net_uplift: 0 }
+    }
     const params: unknown[] = [holiday, yr]
     let extra = ''
     if(minDuring > 0) {
@@ -155,8 +175,9 @@ export async function getUpliftTotals(
 
 /** 获取同比（YoY）曲线。如果传了 bizGroup，则实时聚合；否则读现成的视图。 */
 export async function getYoy(holiday: string, bizGroup?: string): Promise<YoyRow[]> {
+    const lost = (await conflictExclusions(holiday)).dates
     if(!bizGroup) {
-        return q<YoyRow> (
+        const rows = await q<YoyRow> (
             // v_yoy 只有聚合值，日期从 c_calendar 取（同一 holiday+yr+day_offset 只有一个日期）
             `SELECT v.yr, v.day_offset,
                     ROUND(v.sales_per_day, 0) AS sales,
@@ -170,9 +191,10 @@ export async function getYoy(holiday: string, bizGroup?: string): Promise<YoyRow
             ORDER BY v.day_offset, v.yr`,
             [holiday],
         )
+        return lost.length ? rows.filter((r) => !lost.includes(r.d)) : rows
     }
     // 传了业务组，实时 JOIN 计算每天的均值
-    return q<YoyRow> (
+    const rows = await q<YoyRow> (
         `SELECT c.yr, c.day_offset,
                 ROUND(AVG(g.sales), 0) AS sales,
                 ROUND(AVG(g.qty), 0)   AS qty,
@@ -184,6 +206,7 @@ export async function getYoy(holiday: string, bizGroup?: string): Promise<YoyRow
         ORDER BY c.day_offset, c.yr`,
         [holiday, bizGroup],
     )
+    return lost.length ? rows.filter((r) => !lost.includes(r.d)) : rows
 }
 
 /**

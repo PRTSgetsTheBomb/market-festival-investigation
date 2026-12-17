@@ -1,5 +1,6 @@
 import { q } from './db'
 import { buildWindow, type Window } from './holidays'
+import { conflictExclusions } from './conflicts'
 import { dates, recentBase, recentWindow, shift, weekdayCounts, RECENT_DAYS, recentFailureReason } from './recentBaseline'
 
 /**
@@ -376,6 +377,10 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
         if (!w) continue
         if (w.d_window_start >= HISTORY_START && w.d_window_end <= HISTORY_END) historyYears.push(yr)
     }
+    // 冲突归属：核心日全部被更高优先级节日占用的年份没有独立的节中样本。
+    const lostYears = (await conflictExclusions(holiday)).years
+    const conflictExcludedYears = historyYears.filter((yr) => lostYears.includes(yr))
+    for (const yr of conflictExcludedYears) historyYears.splice(historyYears.indexOf(yr), 1)
     if (historyYears.length === 0) {
         return {
             data: [],
@@ -761,6 +766,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             supported: true,
             window: target,
             history_years: historyYears,
+            conflict_excluded_years: conflictExcludedYears,
             params: { growth, min_amount: minAmount, limit, sell_through: params.sellThrough, sort: params.sort ?? 'order_qty', dir: params.dir ?? 'desc', rounding: 'unit', baseline },
             // 只有 recent 路径才有这段窗口信息；p75 不输出
             ...(recentInfo ? { baseline: recentInfo } : {}),

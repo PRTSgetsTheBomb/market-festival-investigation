@@ -159,6 +159,15 @@ API 服务的库为 `prod_20261023`，覆盖 **2022-12-01 → 2026-10-22**（`c_
 
 圣诞窗口是 11-26 → 01-22（lead 28 + 节期 9 + trail 21 = 58 天），2022 年那次从 11-26 起算、比数据起点早 5 天，窗口不完整，所以 `c_calendar` / `c_sku_lift` 里圣诞只有 2023–2025 三年。这不是缺数据，是完整性检查主动排除的。
 
+### 冲突日归属
+
+只对核心节期（`c_event.d_start..d_end`）重叠的日期做唯一归属，前后 lead/trail 窗口可以正常交叠。规则：`tier` 小者优先；同级按核心期销售额降序；再按节日名称升序。归属信息在 `backend/lib/conflictRules.ts` 中计算（`backend/lib/conflicts.ts` 读取 `c_event` 并缓存 10 分钟），不修改库表。
+
+当前数据里受影响的核心日：
+
+- `2026-09-25`（及 2023-09-29）：`Zhongqiu`（tier 1）优先于 `AFL Grand Final`（tier 2）；AFL 这两年的节中样本为空，`/api/comparison`、`/api/top-products` 返回空，`/api/trend`、`/api/yoy` 剔除该日，`/api/forecast` 的历史年份会跳过该年并在 `meta.conflict_excluded_years` 标明。
+- `2024-06-10`：`Duanwu` 与 `Kings Birthday` 同为 tier 3、同日销售额相同，按名称升序归 `Duanwu`；`Kings Birthday` 不在接口白名单内，无接口影响。
+
 ## 特别鸣谢
 
 DeepSeek V4.1 Flash
