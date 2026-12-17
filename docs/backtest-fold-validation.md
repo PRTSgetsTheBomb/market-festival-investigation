@@ -66,6 +66,8 @@
 
 ## 3. 主结果
 
+![两折 WAPE 对比](assets/image-20261214-160258-18a946be.png)
+
 ### 3.1 第一折（目标 2026，9 个节日）
 
 | 方法     | 覆盖 | WAPE      | 净偏差    | 均值误差  | 订多    | 订少    |
@@ -293,6 +295,45 @@ node dist/restock-fold/scripts/restock-backtest-fold.js \
 | `out/fold-2025/breakdown.jsonl`              | 第二折分桶明细                                           | 已存在，2.7 MB                    |
 | `out/fold-2025/sku-detail.jsonl`             | 第二折 SKU 级三路预测                                     | 已存在，201 MB，组合分析的数据源           |
 | `out/fold-2026/`                             | 第一折本次重跑                                           | 目录已建但被路径白名单拦下，无数据             |
-| `backend/scripts/restock-backtest-fold.ts`   | 第二折派生脚本（TARGET=2025、HISTORY=[2023,2024]、跳过归档数值校验） | **未跟踪**，是否入库待定                |
+| `backend/scripts/restock-backtest-fold.ts`   | 第二折派生脚本（TARGET=2025、HISTORY=[2023,2024]、跳过归档数值校验） | 已入库；2026-12-16 起与生产共享 `lib/recentBaseline` 的窗口函数                |
 
 `out/` 在 `.gitignore` 内，回测输出不会入库。
+
+---
+
+## 9. 落地实现与切换（2026-12-16）
+
+### 模块对应
+
+| 环节 | 文件 |
+| --- | --- |
+| 共享纯函数：`shift` / `dates` / `weekday` / `recentBase` / `recentWindow` / `weekdayCounts` / `recentFailureReason` | `backend/lib/recentBaseline.ts`（`restock-backtest-core.ts` re-export） |
+| 生产 recent 分支、回退、`meta.baseline` | `backend/lib/forecast.ts` |
+| 参数白名单、服务端默认值 `defaultBaseline` | `backend/lib/validate.ts` |
+| 接口透传、影子模式 | `backend/app/api/forecast/route.ts` |
+| 前端参数、CSV `method` 列、badge | `frontend/src/api.ts`、`RestockPlan.tsx`、`RestockCards.tsx` |
+| 回测同源与 parity | `backend/scripts/restock-backtest.ts`、`restock-backtest-fold.ts` |
+
+### 回退原因
+
+| reason | 条件 |
+| --- | --- |
+| `recent_before_snapshot` | `recentStart < HISTORY_START`（2022-12-01） |
+| `recent_calendar_gap` | `c_daily_store` 缺窗口内某天 |
+| `recent_weekday_gap` | 剔除 focal days 后某个星期几观测数为 0 |
+
+任一条件命中则 `recent = null`，整单走 `p75/p50`，不做部分 SKU 回退。
+
+### 切换与回滚
+
+- 服务端默认 `recent`；`FORECAST_BASELINE_DEFAULT=p75` 可全局回滚；`FORECAST_BASELINE_HOLIDAYS` 强制指定节日走 `recent`（配合回滚做按节日灰度）；`FORECAST_SHADOW_P75=1` 影子对比
+- 请求参数 `baseline=p75|recent` 始终优先；前端 `Server default` 即不传参
+- 回滚：设 `FORECAST_BASELINE_DEFAULT=p75` 重启，或显式 `baseline=p75`
+
+### 验证记录（2026-12-16）
+
+- `backend` / `frontend` `tsc --noEmit` 0 错误；`npm run restock:test` 10/10；`vite build` 通过
+- 两折回测 parity：fold-2025 的 11 个节日与 target-2026 的 9 个节日，`recent` 逐 SKU **0 mismatch**；fold-2025 `comparison.json` 与实现前逐字节一致（21,926 bytes）
+- 接口冒烟：正例 11 条 200、负例 6 条 400（含 `unknown baseline: foo`）
+- 灰度实测：全局 `recent`、显式 `p75` 覆盖、按节日 `Easter,Anzac Day` 命中、影子日志输出、清空环境变量回到默认 `recent` 均通过
+

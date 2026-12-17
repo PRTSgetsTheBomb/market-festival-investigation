@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import '../styles/ThumbPreview.css'
 
 /** 商品缩略图：24px 小图，悬停弹出大图预览。
@@ -64,11 +65,14 @@ export default function ThumbPreview({ src, alt }: { src: string; alt: string })
                 // 图片可能 404 或服务器抖动，加载失败就收起缩略图，不留破图标
                 onError={(e) => { e.currentTarget.style.visibility = 'hidden' }}
             />
-            {open && (
-                <div className="thumb-pop" style={{ left: `${pos.left}px`, top: `${pos.top}px` }}>
-                    <img src={src} alt={alt} />
-                </div>
-            )}
+            {/* 弹层挂到 body：表格前几列是 sticky + z-index，弹层留在 td 里会被表头盖住 */}
+            {open &&
+                createPortal(
+                    <div className="thumb-pop" style={{ left: `${pos.left}px`, top: `${pos.top}px` }}>
+                        <img src={src} alt={alt} />
+                    </div>,
+                    document.body,
+                )}
         </>
     )
 }
