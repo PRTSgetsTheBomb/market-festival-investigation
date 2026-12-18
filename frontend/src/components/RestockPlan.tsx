@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, HOLIDAYS, type Baseline, type ForecastMeta, type ForecastRow } from '../api'
 import { money, num } from '../format'
 import { basisName, currency, isRecent, line, summary, type Draft, type Forecast, type Line } from '../restock'
-import RestockCards, { columns, compare, type Sort, type SortKey } from './RestockCards'
+import RestockCards, { columns, recentColumns, compare, type Sort, type SortKey } from './RestockCards'
 import RestockReview, { ExportPreview } from './RestockReview'
 import ForecastVsActualChart from './ForecastVsActualChart'
 import '../styles/RestockPlan.css'
@@ -150,6 +150,10 @@ function Workspace({ active, other, basis, scope, legacyScope, rate, changeRate 
     const [category, setCategory] = useState('all')
     const [query, setQuery] = useState('')
     const [sort, setSort] = useState<Sort>({ key: 'rank', desc: false })
+    const showSplit = basis !== 'recent'
+    useEffect(() => {
+        if (!showSplit && (sort.key === 'baseline' || sort.key === 'increment')) setSort({ key: 'rank', desc: false })
+    }, [showSplit, sort.key])
     const [cards, setCards] = useState(() => window.matchMedia('(max-width: 680px)').matches)
     const [page, setPage] = useState(1)
     const [selected, setSelected] = useState<Line>()
@@ -198,7 +202,9 @@ function Workspace({ active, other, basis, scope, legacyScope, rate, changeRate 
             <div><span>Leftover value</span><strong>{totals.priced ? money(totals.balance) : '—'}</strong><small>At {rate}% sold · priced lines</small></div>
         </div>
         <div className="rp-between rp-strip">
-            <span>Whole plan · Regular {num(totals.regular)} + Holiday increment {num(totals.increment)} units · {num(totals.assumed)} SKUs assume 0 available units. Click Available or Regular cover to edit. Unverified costs excluded.</span>
+            <span>{showSplit
+                ? `Whole plan · Regular ${num(totals.regular)} + Holiday increment ${num(totals.increment)} units · ${num(totals.assumed)} SKUs assume 0 available units. Click Available or Regular cover to edit. Unverified costs excluded.`
+                : `Whole plan · ${num(totals.assumed)} SKUs assume 0 available units. Click Available or Regular cover to edit. Unverified costs excluded.`}</span>
             <div className="rp-actions"><button aria-expanded={compareOpen} disabled={!other} onClick={() => setCompareOpen(!compareOpen)}>Compare methods</button>
                 <details className="rp-scenario"><summary>Sell-through · {rate}%</summary><div className="rp-box">
                     <label>Share sold · {rate}%<input type="range" min="1" max="100" value={rate} onChange={e => changeRate(Number(e.target.value))} /></label>
@@ -226,10 +232,10 @@ function Workspace({ active, other, basis, scope, legacyScope, rate, changeRate 
             </div>
             <div className="rp-between rp-tools"><div className="rp-actions">{(Object.keys(filters) as Filter[]).map(key =>
                 <button key={key} aria-pressed={key === filter} onClick={() => showFilter(key)}>{filters[key]} <b>{num(scoped.filter(l => matches(l, key)).length)}</b></button>)}</div>
-                {cards && <div className="rp-actions"><select value={sort.key} aria-label="Sort by" onChange={e => sortBy(e.target.value as SortKey)}>{Object.entries(columns).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select><button aria-label="Reverse order" onClick={() => sortBy(sort.key)}>{sort.desc ? '↓' : '↑'}</button></div>}
+                {cards && <div className="rp-actions"><select value={sort.key} aria-label="Sort by" onChange={e => sortBy(e.target.value as SortKey)}>{Object.entries(showSplit ? columns : recentColumns).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select><button aria-label="Reverse order" onClick={() => sortBy(sort.key)}>{sort.desc ? '↓' : '↑'}</button></div>}
             </div>
             {ready.length > 0 && <p className="rp-actions">{batch ? <><span>Confirm {ready.length} ready items on this page for {currency(summary(ready).cost)}?</span><button onClick={() => save(Object.fromEntries(ready.map(l => [l.row.product_code, { ...l.edit, confirmed: true }])))}>Confirm batch</button><button onClick={() => setBatch(false)}>Cancel</button></> : <button onClick={() => setBatch(true)}>Confirm ready on this page ({ready.length})</button>}</p>}
-            {visible.length ? <RestockCards key={`${current}:${filter}:${category}:${query}`} lines={visible} cards={cards} sort={sort} onSort={sortBy} onReview={setSelected} /> : <p className="rp-empty">No matching products. <button onClick={() => showFilter('all', true)}>Clear filters</button></p>}
+            {visible.length ? <RestockCards key={`${current}:${filter}:${category}:${query}:${showSplit}`} lines={visible} cards={cards} sort={sort} showSplit={showSplit} onSort={sortBy} onReview={setSelected} /> : <p className="rp-empty">No matching products. <button onClick={() => showFilter('all', true)}>Clear filters</button></p>}
             <div className="rp-between rp-pagination"><span>{shown.length ? `${num(start + 1)}–${num(start + visible.length)} of ${num(shown.length)}` : 'No results'} · List filters do not change plan totals</span>
                 <div className="rp-actions"><button disabled={current <= 1} onClick={() => { setPage(current - 1); setBatch(false) }}>Previous</button>{current} / {pages}<button disabled={current >= pages} onClick={() => { setPage(current + 1); setBatch(false) }}>Next</button></div>
             </div>
@@ -245,7 +251,7 @@ function Workspace({ active, other, basis, scope, legacyScope, rate, changeRate 
             <div aria-live="polite"><b>{num(confirmed.length)} confirmed · {num(order.units)} units · {currency(order.cost)}</b><small>{storageError ? 'Storage unavailable. Export before changing plans.' : 'This tab only · All categories and pages'}</small></div>
             <div className="rp-actions"><button disabled={!lines.length} onClick={() => setPreview('all')}>All recommendations</button><button className="rp-primary" disabled={!confirmed.length} onClick={() => setPreview('confirmed')}>Preview confirmed CSV</button></div>
         </footer>
-        {selected && <RestockReview item={selected} basis={basis} rate={rate} close={() => setSelected(undefined)} save={draft => save({ [selected.row.product_code]: draft })} />}
+        {selected && <RestockReview item={selected} basis={basis} rate={rate} showSplit={showSplit} close={() => setSelected(undefined)} save={draft => save({ [selected.row.product_code]: draft })} />}
         {preview && <ExportPreview lines={preview === 'confirmed' ? confirmed : lines} meta={meta} basis={basis} rate={rate} confirmedOnly={preview === 'confirmed'} close={() => setPreview(undefined)} />}
     </>
 }

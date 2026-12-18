@@ -9,6 +9,12 @@ export const columns = {
     stock: 'Available', regularCover: 'Regular cover', net: 'Net replenish',
     quantity: 'Order qty', cost: 'Plan cost', rank: 'Status',
 }
+/** Recent 56-day baseline is a normal-day run-rate projection: no separate holiday increment to show. */
+export const recentColumns = {
+    name: 'Product', demand: 'Total demand',
+    stock: 'Available', regularCover: 'Regular cover', net: 'Net replenish',
+    quantity: 'Order qty', cost: 'Plan cost', rank: 'Status',
+}
 export type SortKey = keyof typeof columns
 export interface Sort { key: SortKey; desc: boolean }
 
@@ -27,17 +33,19 @@ interface Props {
     lines: Line[]
     cards: boolean
     sort: Sort
+    showSplit: boolean
     onSort: (key: SortKey) => void
     onReview: (item: Line) => void
 }
 
 // Both layouts share the same page, sort order, amounts and review actions.
-export default function RestockCards({ lines, cards, sort, onSort, onReview }: Props) {
+export default function RestockCards({ lines, cards, sort, showSplit, onSort, onReview }: Props) {
+    const cols = (showSplit ? columns : recentColumns) as Record<SortKey, string>
     return <div className={cards ? 'rp-cards' : 'rp-table'}>
         <table aria-label="Purchase list">
-            <thead><tr>{(Object.keys(columns) as SortKey[]).map(key =>
+            <thead><tr>{(Object.keys(cols) as SortKey[]).map(key =>
                 <th key={key} scope="col" aria-sort={key !== sort.key ? undefined : sort.desc ? 'descending' : 'ascending'}>
-                    <button onClick={() => onSort(key)}>{columns[key]} {key === sort.key && (sort.desc ? '↓' : '↑')}</button>
+                    <button onClick={() => onSort(key)}>{cols[key]} {key === sort.key && (sort.desc ? '↓' : '↑')}</button>
                 </th>)}<th scope="col">Action</th></tr></thead>
             <tbody>{lines.map(item => {
                 const { row, stock, regularCover, demand, baseline, increment, normalBaseline, belowNormal, net, quantity, cost, status, confirmed, edit } = item
@@ -49,8 +57,10 @@ export default function RestockCards({ lines, cards, sort, onSort, onReview }: P
                             <small>{row.product_code} · {row.biz_group}{row.evidence_status && <> · <span className={`rp-ev rp-ev-${row.evidence_status}`}>{row.evidence_status}</span></>}</small></button>
                     </div></td>
                     <td data-label="Total demand">{num(demand)}{item.gap && <small>Alt. {num(item.other?.order_qty)}</small>}</td>
-                    <td data-label="Regular demand">{num(baseline)}{belowNormal && normalBaseline != null && <small>normal {num(normalBaseline)} · below</small>}</td>
-                    <td data-label="Holiday increment"><span className={increment > 0 ? 'rp-inc' : 'rp-zero'}>{increment > 0 ? `+${num(increment)}` : num(increment)}</span></td>
+                    {showSplit && <>
+                        <td data-label="Regular demand">{num(baseline)}{belowNormal && normalBaseline != null && <small>normal {num(normalBaseline)} · below</small>}</td>
+                        <td data-label="Holiday increment"><span className={increment > 0 ? 'rp-inc' : 'rp-zero'}>{increment > 0 ? `+${num(increment)}` : num(increment)}</span></td>
+                    </>}
                     <td data-label="Available"><button className="rp-text" aria-label={`Edit stock for ${row.product_code}`} onClick={() => onReview(item)}>{num(stock)}</button>
                         {item.stockAssumed && <small>Assumed</small>}</td>
                     <td data-label="Regular cover"><button className="rp-text" aria-label={`Edit regular cover for ${row.product_code}`} onClick={() => onReview(item)}>{num(regularCover)}</button></td>

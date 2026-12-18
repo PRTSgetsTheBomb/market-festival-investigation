@@ -20,11 +20,12 @@ interface ReviewProps {
     item: Line
     basis: Baseline
     rate: number
+    showSplit: boolean
     save: (draft: Draft) => void
     close: () => void
 }
 
-export default function RestockReview({ item, basis, rate, save, close }: ReviewProps) {
+export default function RestockReview({ item, basis, rate, showSplit, save, close }: ReviewProps) {
     const { row, other, edit } = item
     const [stock, setStock] = useState(String(item.stock))
     const [stockEdited, setStockEdited] = useState(false)
@@ -57,10 +58,10 @@ export default function RestockReview({ item, basis, rate, save, close }: Review
                     <div><small>{basisName(basis)}</small><strong>{num(item.demand)} units</strong></div>
                     <div><small>{basisName(alternate)}</small><strong>{other ? `${num(other.order_qty)} units` : 'Not listed'}</strong></div>
                 </div>
-                <p className="rp-note">
+                {showSplit && <p className="rp-note">
                     Demand split: {num(item.demand)} total = {num(item.baseline)} regular + {num(item.increment)} holiday increment
                     {item.belowNormal && item.normalBaseline != null && ` · below normal run-rate (${num(item.normalBaseline)})`}.
-                </p>
+                </p>}
                 {next.delta != null ? <p>Alternative: {next.delta > 0 ? '+' : ''}{num(next.delta)} units{next.impact != null && ` · ${currency(next.impact)} difference before stock`}.</p>
                     : <p>No matching recommendation. Missing results are not zero demand.</p>}
                 {item.volatile && <p className="rp-note">Check past sales: limited history, an outlier or a large swing between years.</p>}
