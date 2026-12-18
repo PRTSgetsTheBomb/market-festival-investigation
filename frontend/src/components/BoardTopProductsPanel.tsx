@@ -43,7 +43,11 @@ function Head({ tip, right, children, unit }: { tip: string; right?: boolean; ch
 }
 
 function signedMoney(v: number): string {
-    return `${v < 0 ? '−' : '+'}$${num(Math.abs(v))}`
+    return `${v < 0 ? '−' : '+'}$${Math.abs(v).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+function money2(v: number): string {
+    return `$${v.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 function signedQty(v: number | null | undefined): string {
@@ -175,8 +179,8 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDay
                                         <td className={r.qty_uplift == null ? 'num muted' : r.qty_uplift < 0 ? 'num strong is-down' : r.qty_uplift > 0 ? 'num strong is-up' : 'num muted'}>
                                             {signedQty(r.qty_uplift)}
                                         </td>
-                                        <td className="num">{num(r.during_sales)}</td>
-                                        <td className="num muted">{num(r.expect_sales)}</td>
+                                        <td className="num">{money2(r.during_sales)}</td>
+                                        <td className="num muted">{money2(r.expect_sales)}</td>
                                         <td className={r.uplift < 0 ? 'num strong is-down' : 'num strong is-up'}>
                                             {signedMoney(r.uplift)}
                                         </td>
