@@ -1,4 +1,5 @@
 import type { TopProductRow } from "../api";
+import { money } from "../format";
 import '../styles/ProductTable.css';
 
 const FLAG_RATIO = [
@@ -21,8 +22,6 @@ const HEAD_TIP = {
     uplift: 'Extra dollars the holiday brought in = during − expected',
     ratio: 'during ÷ expected. — means it never sold outside the holiday, so the ratio is undefined.',
 }
-
-const num = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 0 })
 
 /** 分类 → CSS 类名；颜色定义在 ProductTable.css，组件内不写内联样式 */
 const groupSlug = (group: string) => group.toLowerCase().replace(/[^a-z]+/g, '-')
@@ -66,9 +65,9 @@ export default function ProductTable({ rows }: { rows: TopProductRow[] }) {
                             <td>
                                 <span className={`cat-pill cat-${groupSlug(r.category)}`}>{r.category}</span>
                             </td>
-                            <td className="num">{num(r.during_sales)}</td>
-                            <td className="num muted">{num(r.expect_sales)}</td>
-                            <td className="num strong">{num(r.uplift)}</td>
+                            <td className="num">{money(r.during_sales)}</td>
+                            <td className="num muted">{money(r.expect_sales)}</td>
+                            <td className="num strong">{money(r.uplift)}</td>
                             <td className="num muted">{r.ratio === null ? '—' : r.ratio.toFixed(2)}</td>
                             <td className="muted">{r.flag}</td>
                         </tr>

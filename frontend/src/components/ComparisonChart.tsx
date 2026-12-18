@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
 import Chart from './Chart';
 import type { ComparisonRow } from '../api';
+import { money } from '../format';
 import '../styles/ComparisonChart.css';
 
 // 三档颜色配一份图例：之前只有颜色没有说明，红色到底表示「高」还是「异常」全靠猜
@@ -36,8 +37,8 @@ export default function ComparisonChart({ rows, onPick }: Props) {
                     return [
                         `<b>${row.biz_group}</b>`,
                         `index ${row.idx.toFixed(2)}`,
-                        `during ${row.sales_day.toLocaleString()} / day`,
-                        `expected ${row.expect_day.toLocaleString()} / day`,
+                        `during ${money(row.sales_day)} / day`,
+                        `expected ${money(row.expect_day)} / day`,
                         `${row.days} day(s) with data`,
                     ].join('<br/>')
                 },

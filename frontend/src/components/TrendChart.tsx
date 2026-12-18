@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { EChartsOption } from 'echarts';
 import Chart from './Chart';
 import type { BaselineRow, TrendRow, YoyRow } from '../api';
+import { money } from '../format';
 
 type Base = {
     offsets: number[]
@@ -194,7 +195,7 @@ function baselineMarkLine(base: number | undefined, color: string, showLabel: bo
         lineStyle: { color, type: [4, 4] as [number, number], width: 1, opacity: 0.5 },
         label: {
             show: showLabel,
-            formatter: `normal ${num(base)}`,
+            formatter: `normal ${money(base)}`,
             position: 'insideEndTop' as const,
             // 默认居中会把文字挤出绘图区右边界
             align: 'right' as const,
@@ -233,7 +234,7 @@ function yoyOption(
                         base && typeof p.value === 'number'
                             ? ` · <b>${(p.value / base).toFixed(2)}×</b> normal`
                             : ''
-                    return `${p.marker}${p.seriesName} &nbsp;<span style="color:#999">${when}</span>&nbsp; ${num(p.value)} sales/day${vs}`
+                    return `${p.marker}${p.seriesName} &nbsp;<span style="color:#999">${when}</span>&nbsp; ${money(Number(p.value))} sales/day${vs}`
                 })
                 return [head, ...lines].join('<br/>')
             },
@@ -306,7 +307,7 @@ function windowOption(
                 const vs = base ? ` · <b>${(row.sales / base).toFixed(2)}×</b> normal` : ''
                 return [
                     `<b>${row.d} (${weekday(row.d)})</b> · ${row.holiday_phase}`,
-                    `sales ${num(row.sales)} / day${vs}`,
+                    `sales ${money(row.sales)} / day${vs}`,
                     `qty ${num(row.qty)}`,
                 ].join('<br/>')
             },
