@@ -22,20 +22,22 @@ const LIMIT_FOCUS = 15
 const headTips = (duringDays?: number) => ({
     category: 'Business group, the same taxonomy the Revenue by category panel uses.',
     during: duringDays
-        ? `Sales on the ${duringDays} holiday days themselves — not the wider window (lead-up + tail) the KPI cards cover.`
-        : 'Sales on the holiday days themselves, not the wider window the KPI cards cover.',
-    expected: 'What those same weekday days earn in normal weeks outside the holiday, scaled to the same number of days.',
-    uplift: 'Extra dollars the holiday brought in = during − expected',
+        ? `Sales on the ${duringDays} holiday days themselves, in AUD (GST-inclusive) — not the wider window (lead-up + tail) the KPI cards cover.`
+        : 'Sales on the holiday days themselves, in AUD (GST-inclusive), not the wider window the KPI cards cover.',
+    expected: 'What those same weekday days earn in normal weeks outside the holiday, in AUD (GST-inclusive), scaled to the same number of days.',
+    uplift: 'Extra dollars the holiday brought in = during − expected, in AUD (GST-inclusive).',
     ratio: 'during ÷ expected. — means it never sold outside the holiday, so the ratio is undefined.',
 })
 
 /** 分类 → CSS 类名；配色沿用 ProductTable.css 的 .cat-* */
 const groupSlug = (group: string) => group.toLowerCase().replace(/[^a-z]+/g, '-')
 
-function Head({ tip, right, children }: { tip: string; right?: boolean; children: string }) {
+function Head({ tip, right, children, unit }: { tip: string; right?: boolean; children: string; unit?: string }) {
     return (
         <th className={right ? 'num' : undefined}>
-            <span className={right ? 'tip tip--end' : 'tip'} data-tip={tip} tabIndex={0}>{children}</span>
+            <span className={right ? 'tip tip--end' : 'tip'} data-tip={tip} tabIndex={0}>
+                {children}{unit && <small className="th-unit">{unit}</small>}
+            </span>
         </th>
     )
 }
@@ -136,12 +138,12 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDay
                                 <th className="col-name">product</th>
                                 {/* 下钻时每行都是同一个品类，这一列只是重复 */}
                                 {!bizGroup && <Head tip={tips.category}>category</Head>}
-                                <Head tip="Units sold in the lead-up / holiday core / tail phases (c_sku_phase)." right>B / D / A</Head>
-                                <Head tip="Extra units the holiday brought in = during units − expected units (normal-day baseline × holiday days)." right>QTY Δ</Head>
-                                <Head tip={tips.during} right>during</Head>
-                                <Head tip={tips.expected} right>expected</Head>
-                                <Head tip={tips.uplift} right>uplift</Head>
-                                <Head tip={tips.ratio} right>ratio</Head>
+                                <Head tip="Units sold in the lead-up / holiday core / tail phases (c_sku_phase)." right unit="units">B / D / A</Head>
+                                <Head tip="Extra units the holiday brought in = during units − expected units (normal-day baseline × holiday days)." right unit="units">QTY Δ</Head>
+                                <Head tip={tips.during} right>DURING $</Head>
+                                <Head tip={tips.expected} right>EXPECTED $</Head>
+                                <Head tip={tips.uplift} right>UPLIFT $</Head>
+                                <Head tip={tips.ratio} right>RATIO</Head>
                                 <th>evidence</th>
                             </tr>
                         </thead>
@@ -192,6 +194,7 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDay
                     </div>
                     <p className="board-mover-note">
                         B / D / A = units in lead-up / holiday core / tail · QTY Δ = during units − expected units (normal-day baseline × holiday days).
+                        DURING $ / EXPECTED $ / UPLIFT $ are AUD (GST-inclusive) sales, not units.
                         Evidence: <b>ok</b> both units & sales ≥ 1.2× · <b>pre_stock</b> lead-up above baseline while core stays low ·
                         <b>price_up</b> sales up but units flat (price rise) · <b>zero_baseline</b> no normal-day baseline ·
                         <b>manual_price</b> placeholder excluded from candidates. ratio = during ÷ expected, matched on weekday.

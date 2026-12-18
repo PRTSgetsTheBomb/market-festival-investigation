@@ -186,7 +186,8 @@
   transform: translateY(0);
 }
 .board-mover-table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 11.5px; }
-.board-mover-table thead th { padding: 0 10px 4px 0; border-bottom: 1px solid #eef1f3; font-size: 10px; font-weight: 500; color: #6e7781; text-align: left; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; }
+.board-mover-table thead th { padding: 0 10px 4px 0; border-bottom: 1px solid #eef1f3; font-size: 10px; font-weight: 500; color: #6e7781; text-align: left; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; vertical-align: bottom; }
+.board-mover-table .th-unit { display: block; font-size: 8.5px; font-weight: 500; line-height: 1.1; letter-spacing: 0; text-transform: lowercase; color: #94a0b2; }
 .board-mover-table thead th.num { text-align: right; padding: 0 0 4px 10px; }
 .board-mover-table tbody td { padding: 3px 10px 3px 0; border-top: 1px solid #f6f8fa; font-variant-numeric: tabular-nums; }
 .board-mover-table tbody td.num { padding: 3px 0 3px 10px; text-align: right; color: #57606a; white-space: nowrap; }
