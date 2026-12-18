@@ -14,5 +14,6 @@ tunnel.cmd
 /market-sql-da-intern/
 /load_check.py
 
-# AI 工作区记忆，不入库
+# AI 工作区记忆与本地预览/截图，不入库
 .workbuddy-ai/
+/output/
