@@ -123,8 +123,9 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDay
             {error && <p className="board-phase-error">{error}</p>}
 
             {rows.length > 0 && (
-                <div className="board-mover-scroll" tabIndex={0} role="region" aria-label="Scrollable product ranking">
-                    <table
+                <>
+                    <div className="board-mover-scroll" tabIndex={0} role="region" aria-label="Scrollable product ranking">
+                        <table
                         className="board-mover-table"
                         aria-label={`Top ${rows.length} products moving ${dir === 'desc' ? 'up' : 'down'} during ${span} of the ${yr} ${holiday} holiday`}
                     >
@@ -187,19 +188,16 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDay
                                 )
                             })}
                         </tbody>
-                        <tfoot>
-                            <tr>
-                                <td colSpan={bizGroup ? 10 : 11} className="board-mover-note">
-                                    B / D / A = units in lead-up / holiday core / tail · QTY Δ = during units − expected units (normal-day baseline × holiday days).
-                                    Evidence: <b>ok</b> both units & sales ≥ 1.2× · <b>pre_stock</b> lead-up above baseline while core stays low ·
-                                    <b>price_up</b> sales up but units flat (price rise) · <b>zero_baseline</b> no normal-day baseline ·
-                                    <b>manual_price</b> placeholder excluded from candidates. ratio = during ÷ expected, matched on weekday.
-                                    SKUs under ${MIN_DURING} across {span} are hidden — too small to rank.
-                                </td>
-                            </tr>
-                        </tfoot>
                     </table>
-                </div>
+                    </div>
+                    <p className="board-mover-note">
+                        B / D / A = units in lead-up / holiday core / tail · QTY Δ = during units − expected units (normal-day baseline × holiday days).
+                        Evidence: <b>ok</b> both units & sales ≥ 1.2× · <b>pre_stock</b> lead-up above baseline while core stays low ·
+                        <b>price_up</b> sales up but units flat (price rise) · <b>zero_baseline</b> no normal-day baseline ·
+                        <b>manual_price</b> placeholder excluded from candidates. ratio = during ÷ expected, matched on weekday.
+                        SKUs under ${MIN_DURING} across {span} are hidden — too small to rank.
+                    </p>
+                </>
             )}
         </div>
     )
