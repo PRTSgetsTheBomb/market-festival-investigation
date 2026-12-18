@@ -44,6 +44,13 @@ function signedMoney(v: number): string {
     return `${v < 0 ? '−' : '+'}$${num(Math.abs(v))}`
 }
 
+function signedQty(v: number | null | undefined): string {
+    if (v == null) return '—'
+    const abs = Math.abs(v)
+    const text = abs >= 100 ? num(abs) : abs.toLocaleString('en-AU', { maximumFractionDigits: 1 })
+    return `${v > 0 ? '+' : v < 0 ? '−' : ''}${text}`
+}
+
 interface Props {
     holiday: string
     yr: number
@@ -129,6 +136,7 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDay
                                 {/* 下钻时每行都是同一个品类，这一列只是重复 */}
                                 {!bizGroup && <Head tip={tips.category}>category</Head>}
                                 <Head tip="Units sold in the lead-up / holiday core / tail phases (c_sku_phase)." right>B / D / A</Head>
+                                <Head tip="Extra units the holiday brought in = during units − expected units (normal-day baseline × holiday days)." right>QTY Δ</Head>
                                 <Head tip={tips.during} right>during</Head>
                                 <Head tip={tips.expected} right>expected</Head>
                                 <Head tip={tips.uplift} right>uplift</Head>
@@ -161,6 +169,9 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDay
                                         <td className="num muted">
                                             {r.qty_before == null ? '—' : `${num(r.qty_before)} / ${num(r.qty_during ?? 0)} / ${num(r.qty_after ?? 0)}`}
                                         </td>
+                                        <td className={r.qty_uplift == null ? 'num muted' : r.qty_uplift < 0 ? 'num strong is-down' : r.qty_uplift > 0 ? 'num strong is-up' : 'num muted'}>
+                                            {signedQty(r.qty_uplift)}
+                                        </td>
                                         <td className="num">{num(r.during_sales)}</td>
                                         <td className="num muted">{num(r.expect_sales)}</td>
                                         <td className={r.uplift < 0 ? 'num strong is-down' : 'num strong is-up'}>
@@ -178,11 +189,12 @@ export default function BoardTopProductsPanel({ holiday, yr, bizGroup, duringDay
                         </tbody>
                         <tfoot>
                             <tr>
-                                <td colSpan={bizGroup ? 9 : 10} className="board-mover-note">
-                                    B / D / A = units in lead-up / holiday core / tail (c_sku_phase). Evidence: <b>ok</b> both units & sales ≥ 1.2× ·
-                                    {' '}<b>pre_stock</b> lead-up above baseline while core stays low · <b>price_up</b> sales up but units flat (price rise) ·
-                                    {' '}<b>zero_baseline</b> no normal-day baseline · <b>manual_price</b> placeholder excluded from candidates.
-                                    ratio = during ÷ expected, matched on weekday. SKUs under ${MIN_DURING} across {span} are hidden — too small to rank.
+                                <td colSpan={bizGroup ? 10 : 11} className="board-mover-note">
+                                    B / D / A = units in lead-up / holiday core / tail · QTY Δ = during units − expected units (normal-day baseline × holiday days).
+                                    Evidence: <b>ok</b> both units & sales ≥ 1.2× · <b>pre_stock</b> lead-up above baseline while core stays low ·
+                                    <b>price_up</b> sales up but units flat (price rise) · <b>zero_baseline</b> no normal-day baseline ·
+                                    <b>manual_price</b> placeholder excluded from candidates. ratio = during ÷ expected, matched on weekday.
+                                    SKUs under ${MIN_DURING} across {span} are hidden — too small to rank.
                                 </td>
                             </tr>
                         </tfoot>

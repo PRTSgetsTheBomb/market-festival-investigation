@@ -156,7 +156,7 @@
 /* 面板 3：Top products。表格 9 列，占满整行，沿用上一版 Top products 的列与格式。
    用 auto 布局（与 ProductTable 一致）：fixed 布局会把剩余宽度全塞给唯一没设宽度的
    商品名列，中间空出一大段、右边几列挤成一团。商品名的省略靠列内的 span 控制。 */
-.board-movers { display: flex; flex-direction: column; gap: 6px; }
+.board-movers { display: flex; flex-direction: column; gap: 6px; padding-bottom: 6px; }
 .board-panel--wide { grid-column: 1 / -1; }
 /* 窄屏时表格横向滚动，比藏列更可预期。
    注意：overflow-x:auto 会连带把 overflow-y 变成 auto，表头 .tip 向上弹出的伪元素
@@ -216,7 +216,7 @@
 .board-mover-namecell { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; vertical-align: middle; }
 .board-mover-thumb { width: 24px; height: 24px; border-radius: 4px; object-fit: cover; background: #f6f8fa; border: 1px solid #eef1f3; flex: none; }
 .board-mover-name { display: block; max-width: 52ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #1f2328; }
-.board-mover-note { padding: 8px 0 0; font-size: 10.5px; line-height: 1.6; color: #6e7781; }
+.board-mover-note { padding: 12px 0 6px; font-size: 10.5px; line-height: 1.7; color: #6e7781; }
 .board-mover-note b { color: #6e7781; font-weight: 600; }
 
 /* 分类下钻：一个节日 × 一个品类，日曲线 + 品类内商品清单 */
