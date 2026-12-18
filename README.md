@@ -123,6 +123,16 @@ bash backend/scripts/smoke.sh http://localhost:3001
 
 前端 Restock 页的 Baseline 下拉：`Server default`（不传参，跟随服务端默认）、`Recent 56 days`、`History quantile`。
 
+### 补货量拆分（P1-2）
+
+`/api/forecast` 每行新增 `normal_baseline_qty`、`baseline_qty`、`holiday_increment_qty`、`below_normal_baseline`：
+
+- `normal_baseline_qty`：用与 recent 基线相同的 56 天按星期运行率外推到目标窗口（并应用 `growth`）后向上取整；`meta.normal_baseline` 标明是否可用。recent 不可用时为 `null`。
+- `baseline_qty = min(order_qty, normal_baseline_qty)`，`holiday_increment_qty = order_qty − baseline_qty`，`below_normal_baseline = normal_baseline_qty > order_qty`（此时 baseline 取总需求、增量记 0）。
+- recent 口径下 `order_qty` 本身就是运行率外推，因此 `baseline_qty = order_qty`、`holiday_increment_qty = 0`；p75 口径才有非零节日增量。`meta.totals` 新增 `regular_qty` 与 `holiday_increment_qty`。
+- 前端 `restock.ts` 的 `line()` 新增 `regular_cover_qty`（常规补货覆盖量，默认 0），`net_order_qty = max(0, order_qty − available_stock − regular_cover_qty)`；`Suggested` 列改为 `Net replenish`，`RestockCards` / `RestockReview` 分列展示常规需求、节日增量、常规覆盖与净补货量，CSV 追加 `regular_demand / holiday_increment / normal_baseline_units / below_normal_baseline / regular_replenishment_cover / net_replenish_units`。
+- 草稿作用域改为 `restock.v3:${holiday}:${targetYr}:${cutoff}`（不含 `basis`），按 `product_code` 索引，库存、常规覆盖、手工数量与确认/跳过状态在 recent ↔ p75 间共享；`line()` 的草稿指纹只看价格事实。首次加载若 v3 不存在，会从当前方法的旧 v2 草稿一次性迁移（剥离旧 source 指纹）。
+
 ### 单品阶段证据（`c_sku_phase`）
 
 `c_sku_phase` 按 `holiday × yr × product_code` 汇总节前 / 节中 / 节后的件数与金额，并给出平日基线日均、件数/金额增量与倍率。节中只统计冲突归属规则 A 判给本节日核心日（见「冲突日归属」），AFL Grand Final 2023/2026 因核心日归 Zhongqiu 而无行。

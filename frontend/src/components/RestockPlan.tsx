@@ -19,6 +19,28 @@ function read<T>(key: string, fallback: T): T {
     try { return JSON.parse(sessionStorage.getItem(key) ?? 'null') ?? fallback } catch { return fallback }
 }
 
+// P1-2: drafts live under restock.v3 (holiday + year + cutoff, no basis) so stock,
+// regular cover and decisions survive recent ↔ p75 switches. Old per-basis v2 drafts
+// are migrated once (source fingerprint stripped so line() accepts them).
+function readDrafts(scope: string, legacyScope: string): Record<string, Draft> {
+    try {
+        const current = sessionStorage.getItem(scope)
+        if (current) return JSON.parse(current) ?? {}
+        const legacy = sessionStorage.getItem(legacyScope)
+        if (legacy) {
+            const parsed = JSON.parse(legacy) ?? {}
+            const migrated: Record<string, Draft> = {}
+            for (const [code, draft] of Object.entries(parsed as Record<string, Draft>)) {
+                const { source: _source, ...rest } = draft ?? {}
+                migrated[code] = rest
+            }
+            sessionStorage.setItem(scope, JSON.stringify(migrated))
+            return migrated
+        }
+    } catch { /* Optional UI storage. */ }
+    return {}
+}
+
 function initialSelection(): Selection {
     const saved = read<Partial<Selection>>(paramsKey, {})
     return {
@@ -79,7 +101,8 @@ export default function RestockPlan() {
     const win = active?.meta.window
     const info = plans?.recent?.meta.baseline
     const early = info && info.cutoff !== win?.d_window_start
-    const scope = `restock.v2:${holiday}:${targetYr}:${basis}:${info?.cutoff ?? 'history'}`
+    const scope = `restock.v3:${holiday}:${targetYr}:${info?.cutoff ?? 'history'}`
+    const legacyScope = `restock.v2:${holiday}:${targetYr}:${basis}:${info?.cutoff ?? 'history'}`
     return <section className="rp" aria-label="Restock plan">
         <header className="rp-between rp-head">
             <div><p className="workspace-kicker">Inventory planning · AUD</p><h2>Restock plan</h2></div>
@@ -99,7 +122,7 @@ export default function RestockPlan() {
                     : <span><b>Historical windows</b> {active.meta.history_years?.join(' / ')}</span>}
             </div>
             {plans?.notice && <p role="status" className="rp-note">{plans.notice}</p>}
-            <Workspace key={scope} {...{ active, other, scope, basis }} rate={sellThrough} changeRate={rate => setSettings({ ...settings, sellThrough: rate })} />
+            <Workspace key={scope} {...{ active, other, scope, legacyScope, basis }} rate={sellThrough} changeRate={rate => setSettings({ ...settings, sellThrough: rate })} />
         </>}
     </section>
 }
@@ -117,11 +140,11 @@ function matches(item: Line, filter: Filter) {
     }
 }
 
-function Workspace({ active, other, basis, scope, rate, changeRate }: {
-    active: Forecast; other?: Forecast; basis: Baseline; scope: string; rate: number; changeRate: (rate: number) => void
+function Workspace({ active, other, basis, scope, legacyScope, rate, changeRate }: {
+    active: Forecast; other?: Forecast; basis: Baseline; scope: string; legacyScope: string; rate: number; changeRate: (rate: number) => void
 }) {
     const { rows, meta } = active
-    const [drafts, setDrafts] = useState(() => read<Record<string, Draft>>(scope, {}))
+    const [drafts, setDrafts] = useState(() => readDrafts(scope, legacyScope))
     const [storageError, setStorageError] = useState(false)
     const [filter, setFilter] = useState<Filter>('all')
     const [category, setCategory] = useState('all')
@@ -175,7 +198,7 @@ function Workspace({ active, other, basis, scope, rate, changeRate }: {
             <div><span>Leftover value</span><strong>{totals.priced ? money(totals.balance) : '—'}</strong><small>At {rate}% sold · priced lines</small></div>
         </div>
         <div className="rp-between rp-strip">
-            <span>Whole plan · {num(totals.assumed)} SKUs assume 0 available units. Click Available to enter stock. Unverified costs excluded.</span>
+            <span>Whole plan · Regular {num(totals.regular)} + Holiday increment {num(totals.increment)} units · {num(totals.assumed)} SKUs assume 0 available units. Click Available or Regular cover to edit. Unverified costs excluded.</span>
             <div className="rp-actions"><button aria-expanded={compareOpen} disabled={!other} onClick={() => setCompareOpen(!compareOpen)}>Compare methods</button>
                 <details className="rp-scenario"><summary>Sell-through · {rate}%</summary><div className="rp-box">
                     <label>Share sold · {rate}%<input type="range" min="1" max="100" value={rate} onChange={e => changeRate(Number(e.target.value))} /></label>
@@ -191,7 +214,7 @@ function Workspace({ active, other, basis, scope, rate, changeRate }: {
             <div className="rp-between"><h3>Demand before stock · {num(paired.length)} shared SKUs</h3><button onClick={() => showFilter('gap', true)}>Review {gaps.length} large gaps</button></div>
             <div className="rp-pair"><div><small>{basisName(basis)}</small><strong>{num(paired.reduce((s, l) => s + l.demand, 0))} units</strong>{num(rows.length - paired.length)} only in this list</div>
                 <div><small>{basisName(basis === 'recent' ? 'p75' : 'recent')}</small><strong>{num(paired.reduce((s, l) => s + l.other!.order_qty, 0))} units</strong>{num(other.rows.length - paired.length)} only in this list</div></div>
-            <small>Each list has a $100 minimum per SKU. A missing SKU is not zero sales. Large gaps are ≥25% of the higher forecast and ≥$100. Each method has a separate draft.</small>
+            <small>Each list has a $100 minimum per SKU. A missing SKU is not zero sales. Large gaps are ≥25% of the higher forecast and ≥$100. Stock, regular cover and decisions are shared across methods.</small>
             {other.meta.baseline && <small>Recent data: {other.meta.baseline.recent_start} – {other.meta.baseline.recent_end} · {other.meta.baseline.observed_days} days used.</small>}
         </div>}
         <section className="rp-box rp-list">

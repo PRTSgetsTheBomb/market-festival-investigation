@@ -5,7 +5,8 @@ import ThumbPreview from './ThumbPreview'
 import '../styles/RestockCards.css'
 
 export const columns = {
-    name: 'Product', demand: 'Forecast', stock: 'Available', suggestion: 'Suggested',
+    name: 'Product', demand: 'Total demand', baseline: 'Regular demand', increment: 'Holiday increment',
+    stock: 'Available', regularCover: 'Regular cover', net: 'Net replenish',
     quantity: 'Order qty', cost: 'Plan cost', rank: 'Status',
 }
 export type SortKey = keyof typeof columns
@@ -39,7 +40,7 @@ export default function RestockCards({ lines, cards, sort, onSort, onReview }: P
                     <button onClick={() => onSort(key)}>{columns[key]} {key === sort.key && (sort.desc ? '↓' : '↑')}</button>
                 </th>)}<th scope="col">Action</th></tr></thead>
             <tbody>{lines.map(item => {
-                const { row, stock, demand, suggestion, quantity, cost, status, confirmed, edit } = item
+                const { row, stock, regularCover, demand, baseline, increment, normalBaseline, belowNormal, net, quantity, cost, status, confirmed, edit } = item
                 const src = imageUrl(row.image)
                 return <tr key={row.product_code}>
                     <td><div className="rp-product">
@@ -47,10 +48,13 @@ export default function RestockCards({ lines, cards, sort, onSort, onReview }: P
                         <button onClick={() => onReview(item)}><strong title={row.name ?? row.product_code}>{row.name ?? row.product_code}</strong>
                             <small>{row.product_code} · {row.biz_group}{row.evidence_status && <> · <span className={`rp-ev rp-ev-${row.evidence_status}`}>{row.evidence_status}</span></>}</small></button>
                     </div></td>
-                    <td data-label="Forecast">{num(demand)}{item.gap && <small>Alt. {num(item.other?.order_qty)}</small>}</td>
+                    <td data-label="Total demand">{num(demand)}{item.gap && <small>Alt. {num(item.other?.order_qty)}</small>}</td>
+                    <td data-label="Regular demand">{num(baseline)}{belowNormal && normalBaseline != null && <small>normal {num(normalBaseline)} · below</small>}</td>
+                    <td data-label="Holiday increment"><span className={increment > 0 ? 'rp-inc' : 'rp-zero'}>{increment > 0 ? `+${num(increment)}` : num(increment)}</span></td>
                     <td data-label="Available"><button className="rp-text" aria-label={`Edit stock for ${row.product_code}`} onClick={() => onReview(item)}>{num(stock)}</button>
                         {item.stockAssumed && <small>Assumed</small>}</td>
-                    <td data-label="Suggested">{num(suggestion)}</td>
+                    <td data-label="Regular cover"><button className="rp-text" aria-label={`Edit regular cover for ${row.product_code}`} onClick={() => onReview(item)}>{num(regularCover)}</button></td>
+                    <td data-label="Net replenish"><strong>{num(net)}</strong></td>
                     <td data-label="Order qty"><button className="rp-qty" aria-label={`Edit quantity for ${row.product_code}`} onClick={() => onReview(item)}>{num(quantity)}</button>
                         {edit.quantity != null && !edit.skipped && <small>Adjusted</small>}</td>
                     <td data-label="Plan cost"><strong>{currency(cost)}</strong></td>

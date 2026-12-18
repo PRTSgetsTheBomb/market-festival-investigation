@@ -29,10 +29,13 @@ export default function RestockReview({ item, basis, rate, save, close }: Review
     const [stock, setStock] = useState(String(item.stock))
     const [stockEdited, setStockEdited] = useState(false)
     const stockValid = stock !== '' && Number.isInteger(Number(stock)) && Number(stock) >= 0 && Number(stock) <= 9999999
+    const [cover, setCover] = useState(String(item.regularCover))
+    const coverValid = cover === '' || (Number.isInteger(Number(cover)) && Number(cover) >= 0 && Number(cover) <= 9999999)
     const [price, setPrice] = useState(String(edit.price ?? ''))
     const [manual, setManual] = useState(String(edit.quantity ?? ''))
     const draft = {
         source: edit.source, stock: stockValid && (stockEdited || !item.stockAssumed) ? Number(stock) : undefined,
+        regular_cover_qty: coverValid && cover !== '' ? Number(cover) : undefined,
         price: price === '' ? undefined : Number(price), quantity: manual === '' ? undefined : Number(manual),
     }
     const next = line(row, other, draft, rate)
@@ -54,6 +57,10 @@ export default function RestockReview({ item, basis, rate, save, close }: Review
                     <div><small>{basisName(basis)}</small><strong>{num(item.demand)} units</strong></div>
                     <div><small>{basisName(alternate)}</small><strong>{other ? `${num(other.order_qty)} units` : 'Not listed'}</strong></div>
                 </div>
+                <p className="rp-note">
+                    Demand split: {num(item.demand)} total = {num(item.baseline)} regular + {num(item.increment)} holiday increment
+                    {item.belowNormal && item.normalBaseline != null && ` · below normal run-rate (${num(item.normalBaseline)})`}.
+                </p>
                 {next.delta != null ? <p>Alternative: {next.delta > 0 ? '+' : ''}{num(next.delta)} units{next.impact != null && ` · ${currency(next.impact)} difference before stock`}.</p>
                     : <p>No matching recommendation. Missing results are not zero demand.</p>}
                 {item.volatile && <p className="rp-note">Check past sales: limited history, an outlier or a large swing between years.</p>}
@@ -71,13 +78,17 @@ export default function RestockReview({ item, basis, rate, save, close }: Review
                     <input type="number" required min="0" max="9999999" step="1" value={stock} onChange={e => { setStock(e.target.value); setStockEdited(true); setManual('') }} />
                     <small>Inventory is not synced. The plan assumes zero unless you enter a count.</small>
                 </label>
-                <p>{stockValid ? `Suggested: ${num(next.demand)} forecast − ${num(next.stock)} available → ${num(next.suggestion)} units` : 'Enter a whole stock count of zero or more.'}</p>
+                <label>Regular replenishment cover
+                    <input type="number" min="0" max="9999999" step="1" value={cover} onChange={e => { setCover(e.target.value); setManual('') }} />
+                    <small>Units already covered by the store's normal replenishment plan. Default 0; deducted from the suggestion.</small>
+                </label>
+                <p>{stockValid && coverValid ? `Net replenish: ${num(next.demand)} total − ${num(next.stock)} available − ${num(next.regularCover)} regular cover → ${num(next.suggestion)} units` : 'Enter whole stock and regular cover counts of zero or more.'}</p>
                 <label>Order quantity
                     <input type="number" min="0" max="9999999" step="1" disabled={!stockValid} value={manual} placeholder={stockValid ? `Use suggestion (${next.suggestion})` : 'Enter a valid stock count'} onChange={e => setManual(e.target.value)} />
                 </label>
                 <div className="rp-actions">
                     <button type="button" onClick={() => setManual('')}>Use suggestion</button>
-                    {other && <button type="button" disabled={!stockValid} onClick={() => setManual(String(Math.max(0, other.order_qty - next.stock)))}>Use {alternate === 'recent' ? '56 days' : 'history'} less stock</button>}
+                    {other && <button type="button" disabled={!stockValid} onClick={() => setManual(String(Math.max(0, other.order_qty - next.stock - next.regularCover)))}>Use {alternate === 'recent' ? '56 days' : 'history'} less stock</button>}
                 </div>
                 <div className="rp-pair"><div><small>Order cost</small><strong>{currency(stockValid ? next.cost : null)}</strong></div>
                     <div><small>Left over at {rate}% sold</small><strong>{stockValid ? `${num(next.leftover)} units` : '—'}</strong></div></div>
@@ -85,8 +96,8 @@ export default function RestockReview({ item, basis, rate, save, close }: Review
             </div>
             <footer className="rp-actions">
                 <button type="button" onClick={() => save({ ...edit, confirmed: false, skipped: true })}>Skip item</button>
-                <button type="button" disabled={!stockValid || next.price == null} onClick={e => { if (e.currentTarget.form?.reportValidity()) save(draft) }}>Save draft</button>
-                <button className="rp-primary" disabled={!stockValid || !next.canConfirm}>Confirm {num(next.quantity)} units</button>
+                <button type="button" disabled={!stockValid || !coverValid || next.price == null} onClick={e => { if (e.currentTarget.form?.reportValidity()) save(draft) }}>Save draft</button>
+                <button className="rp-primary" disabled={!stockValid || !coverValid || !next.canConfirm}>Confirm {num(next.quantity)} units</button>
             </footer>
         </form>
     </Panel>

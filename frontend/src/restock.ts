@@ -7,6 +7,7 @@ export interface Forecast {
 
 export interface Draft {
     stock?: number
+    regular_cover_qty?: number
     price?: number
     quantity?: number
     confirmed?: boolean
@@ -20,14 +21,21 @@ export const currency = (amount: number | null) => amount == null ? '—' : amou
 export const sum = <T,>(items: T[], field: (item: T) => number | null) => cents(items.reduce((total, item) => total + (field(item) ?? 0), 0))
 export const isRecent = ({ meta, rows }: Forecast) => meta.baseline?.method === 'recent' && meta.baseline.window_days === 56 && !meta.baseline.fallback && rows.every(r => r.method === 'recent')
 
-// Only reuse a decision if its underlying recommendation and prices have not changed.
+// Only price facts reset a draft: method / forecast changes must keep the shared
+// draft (stock, regular cover, quantity, confirmed/skipped) when switching recent ↔ p75.
 export function line(row: ForecastRow, other: ForecastRow | undefined, saved: Draft | undefined, sellThrough: number) {
-    const source = JSON.stringify([row.method, row.order_qty, row.unit_price, row.price_check, row.retail_price, other?.order_qty])
-    const edit: Draft = saved?.source === source ? saved : { source }
+    const source = JSON.stringify([row.unit_price, row.price_check, row.retail_price])
+    const edit: Draft = saved && (saved.source === source || saved.source == null) ? { ...saved, source } : { source }
     const stock = edit.stock ?? 0
     const stockAssumed = edit.stock == null
     const demand = row.order_qty
-    const suggestion = Math.max(0, demand - stock)
+    const baseline = row.baseline_qty ?? demand
+    const increment = row.holiday_increment_qty ?? 0
+    const normalBaseline = row.normal_baseline_qty ?? null
+    const belowNormal = row.below_normal_baseline ?? false
+    const regularCover = edit.regular_cover_qty ?? 0
+    const suggestion = Math.max(0, demand - stock - regularCover)
+    const net = suggestion
     const original = row.price_check === 'ok' ? row.unit_price : null
     const raw = edit.price ?? original
     const price = raw != null && raw > 0 && (row.retail_price == null || raw <= row.retail_price) ? raw : null
@@ -49,7 +57,7 @@ export function line(row: ForecastRow, other: ForecastRow | undefined, saved: Dr
     const pending = !edit.skipped && !confirmed
     const status = edit.skipped ? 'Skipped' : confirmed ? 'Confirmed' : units === 0 ? 'No order' : price == null ? 'Check price' : gap ? 'Large gap' : volatile ? 'Check history' : 'Ready'
     const rank = edit.skipped ? 6 : confirmed ? 5 : units === 0 ? 4 : price == null ? 0 : gap ? 1 : volatile ? 2 : 3
-    return { row, other, edit, stock, stockAssumed, suggestion, demand, price, quantity, units, cost, sold, leftover, balance, sales, profit, delta, impact, gap, volatile, canConfirm, confirmed, pending, status, rank }
+    return { row, other, edit, stock, stockAssumed, demand, baseline, increment, normalBaseline, belowNormal, regularCover, suggestion, net, price, quantity, units, cost, sold, leftover, balance, sales, profit, delta, impact, gap, volatile, canConfirm, confirmed, pending, status, rank }
 }
 export type Line = ReturnType<typeof line>
 
@@ -60,6 +68,9 @@ export function summary(lines: Line[]) {
         units: sum(lines, l => l.units), cost: sum(priced, l => l.cost), balance: sum(priced, l => l.balance),
         sales: sum(comparable, l => l.sales), profit: sum(comparable, l => l.profit),
         cash: cents(sum(comparable, l => l.sales) - sum(comparable, l => l.cost)),
+        regular: sum(lines, l => l.baseline), increment: sum(lines, l => l.increment),
+        regularCover: sum(lines, l => l.regularCover),
+        belowNormal: lines.filter(l => !l.edit.skipped && l.belowNormal).length,
         unpriced: lines.filter(l => !l.edit.skipped && l.price == null).length,
         assumed: lines.filter(l => !l.edit.skipped && l.stockAssumed).length,
         comparable: comparable.length, priced: priced.length,
@@ -75,7 +86,8 @@ export function csv(lines: Line[], meta: ForecastMeta, basis: Baseline, rate: nu
     const header = ['holiday', 'target_year', 'baseline', 'baseline_end', 'status', 'product_code', 'name', 'biz_group', 'category',
         ...years.map(y => `qty_${y}`), 'method', 'forecast_units', 'alternate_units', 'available_including_incoming', 'suggested_units',
         'order_qty', 'unit_price', 'planning_cost', 'retail_price', 'sell_through_pct', 'sold_qty', 'leftover_qty', 'leftover_cost', 'sales', 'gross_profit', 'stock_source',
-        'evidence_status', 'qty_before', 'qty_during', 'qty_after', 'sales_before', 'sales_during', 'sales_after', 'base_qty_per_day', 'base_sales_per_day', 'qty_uplift', 'qty_ratio']
+        'evidence_status', 'qty_before', 'qty_during', 'qty_after', 'sales_before', 'sales_during', 'sales_after', 'base_qty_per_day', 'base_sales_per_day', 'qty_uplift', 'qty_ratio',
+        'regular_demand', 'holiday_increment', 'normal_baseline_units', 'below_normal_baseline', 'regular_replenishment_cover', 'net_replenish_units']
     const rows = lines.filter(l => !confirmedOnly || l.confirmed).map(l => {
         const r = l.row
         return [meta.holiday, meta.target_yr, basis, basis === 'recent' ? meta.baseline?.recent_end : '', l.status, r.product_code, r.name, r.biz_group, r.category,
@@ -84,7 +96,8 @@ export function csv(lines: Line[], meta: ForecastMeta, basis: Baseline, rate: nu
             l.stockAssumed ? 'assumed_zero' : 'manual',
             r.evidence_status ?? '', r.qty_before ?? '', r.qty_during ?? '', r.qty_after ?? '',
             r.sales_before ?? '', r.sales_during ?? '', r.sales_after ?? '',
-            r.base_qty_per_day ?? '', r.base_sales_per_day ?? '', r.qty_uplift ?? '', r.qty_ratio ?? ''].map(escape).join(',')
+            r.base_qty_per_day ?? '', r.base_sales_per_day ?? '', r.qty_uplift ?? '', r.qty_ratio ?? '',
+            l.baseline, l.increment, l.normalBaseline ?? '', l.belowNormal ? 'yes' : 'no', l.regularCover, l.net].map(escape).join(',')
     })
     return [header.join(','), ...rows].join('\r\n')
 }

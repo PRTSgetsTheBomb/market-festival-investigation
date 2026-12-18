@@ -83,6 +83,11 @@ export interface ForecastRow {
     base_sales_per_day?: number | null
     qty_uplift?: number | null
     qty_ratio?: number | null
+    /** P1-2: normal-demand split (recent 56-day weekday run-rate scaled to the window). */
+    normal_baseline_qty: number | null
+    baseline_qty: number
+    holiday_increment_qty: number
+    below_normal_baseline: boolean
 }
 
 export interface GroupRow {
@@ -412,10 +417,13 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     const actual = targetInRange ? await windowQty(target.d_window_start, target.d_window_end) : null
 
     // ── recent 基线：cutoff 前 56 天按星期几的运行率 ──
-    // 只有 baseline === 'recent' 才算，默认路径不增加任何查询。
-    // 任一校验不通过就整单回退到 p75/p50，并记录原因（不做部分 SKU 回退）。
+    // baseline=recent 时用于预测；p75 时同一份运行率也用来计算 P1-2 的常规需求
+    // （normal_baseline_qty），让每个候选都能拆成常规需求 + 节日增量。
+    // recent 任一校验不通过就整单回退到 p75/p50，并记录原因（不做部分 SKU 回退）。
     const baseline = params.baseline ?? 'p75'
     let recent: { sales: Map<string, number[]>; weekly: Map<string, number[]>; observedByWeekday: number[]; targetByWeekday: number[] } | null = null
+    let normalRun: { sales: Map<string, number[]>; observedByWeekday: number[]; targetByWeekday: number[] } | null = null
+    let normalFailure: string | null = null
     let recentInfo: {
         method: 'recent'
         window_days: number
@@ -426,7 +434,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
         excluded_focal_days: string[]
         fallback: string | null
     } | null = null
-    if (baseline === 'recent') {
+    {
         const cutoff = target.d_window_start <= HISTORY_END ? target.d_window_start : shift(HISTORY_END, 1)
         const win = recentWindow(cutoff)
         const events = await q<{ d_start: string; d_end: string }>(`SELECT d_start, d_end FROM c_event`)
@@ -440,15 +448,18 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
         const failure = recentFailureReason({
             start: win.start, allDays: win.allDays, covered, observedByWeekday, historyStart: HISTORY_START,
         })
-        recentInfo = {
-            method: 'recent',
-            window_days: RECENT_DAYS,
-            cutoff,
-            recent_start: win.start,
-            recent_end: win.end,
-            observed_days: recently.length,
-            excluded_focal_days: excludedFocalDays,
-            fallback: failure,
+        normalFailure = failure
+        if (baseline === 'recent') {
+            recentInfo = {
+                method: 'recent',
+                window_days: RECENT_DAYS,
+                cutoff,
+                recent_start: win.start,
+                recent_end: win.end,
+                observed_days: recently.length,
+                excluded_focal_days: excludedFocalDays,
+                fallback: failure,
+            }
         }
         if (failure == null) {
             const targetByWeekday = weekdayCounts(dates(target.d_window_start, target.d_window_end))
@@ -465,20 +476,23 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
                 if (!arr) sales.set(r.code, (arr = Array(7).fill(0) as number[]))
                 arr[Number(r.dow)] = Number(r.qty)
             }
-            const weekRows = await q<{ code: string; wk: number; qty: number }>(
-                `SELECT product_code AS code, FLOOR(DATEDIFF(d, ?) / 7) AS wk, SUM(qty) AS qty
-                   FROM c_daily_sku
-                  WHERE d BETWEEN ? AND ? AND d IN (?)
-                  GROUP BY product_code, wk`,
-                [win.start, win.start, win.end, recently],
-            )
-            const weekly = new Map<string, number[]>()
-            for (const r of weekRows) {
-                let arr = weekly.get(r.code)
-                if (!arr) weekly.set(r.code, (arr = Array(8).fill(0) as number[]))
-                arr[Number(r.wk)] = Number(r.qty)
+            normalRun = { sales, observedByWeekday, targetByWeekday }
+            if (baseline === 'recent') {
+                const weekRows = await q<{ code: string; wk: number; qty: number }>(
+                    `SELECT product_code AS code, FLOOR(DATEDIFF(d, ?) / 7) AS wk, SUM(qty) AS qty
+                       FROM c_daily_sku
+                      WHERE d BETWEEN ? AND ? AND d IN (?)
+                      GROUP BY product_code, wk`,
+                    [win.start, win.start, win.end, recently],
+                )
+                const weekly = new Map<string, number[]>()
+                for (const r of weekRows) {
+                    let arr = weekly.get(r.code)
+                    if (!arr) weekly.set(r.code, (arr = Array(8).fill(0) as number[]))
+                    arr[Number(r.wk)] = Number(r.qty)
+                }
+                recent = { sales, weekly, observedByWeekday, targetByWeekday }
             }
-            recent = { sales, weekly, observedByWeekday, targetByWeekday }
         }
     }
 
@@ -536,6 +550,8 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
         outlier: boolean
         actual: number | null
         method: ForecastRow['method']
+        /** Normal demand (recent run-rate scaled to the window, growth applied); null when recent window is unavailable. */
+        normalBaseline: number | null
     }
 
     const candidates: Cand[] = []
@@ -595,6 +611,8 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
                 ? quantile(sorted, qp)
                 : values[values.length - 1]
         const predicted = base * (1 + growth)
+        const normalRaw = normalRun ? recentBase(normalRun.sales.get(code) ?? [], normalRun.observedByWeekday, normalRun.targetByWeekday) : null
+        const normalBaseline = normalRaw == null ? null : Math.max(0, normalRaw * (1 + growth))
 
         let outlier = false
         if (values.length >= 3) {
@@ -616,6 +634,7 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             outlier,
             actual: actual ? (actual.get(code) ?? 0) : null,
             method,
+            normalBaseline,
         })
     }
 
@@ -670,6 +689,13 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
         if (cost != null) costKnown++
         if (priceCheck === 'unverified') costUnverified++
 
+        // P1-2 split: regular demand + holiday increment = total order_qty.
+        // For recent baseline order_qty already equals the run-rate projection, so increment is 0.
+        const normalQty = c.normalBaseline == null ? null : Math.ceil(c.normalBaseline)
+        const baselineQty = normalQty == null ? order : Math.min(order, normalQty)
+        const holidayIncrement = order - baselineQty
+        const belowNormal = normalQty != null && normalQty > order
+
         rows.push({
             product_code: c.code,
             name: c.info.name,
@@ -704,6 +730,10 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             method: c.method,
             outlier: c.outlier,
             actual_qty: c.actual == null ? null : Math.round(c.actual * 100) / 100,
+            normal_baseline_qty: normalQty,
+            baseline_qty: baselineQty,
+            holiday_increment_qty: holidayIncrement,
+            below_normal_baseline: belowNormal,
             recent_weekly: recent ? (recent.weekly.get(c.code) ?? Array(8).fill(0) as number[]) : undefined,
             ...(() => {
                 const ev = phaseMap.get(c.code)
@@ -737,9 +767,13 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
     let totalLeftoverCost = 0
     let totalLeftoverQty = 0
     let totalGrossRevenue = 0
+    let totalRegularQty = 0
+    let totalHolidayIncrementQty = 0
     let profitKnownSkus = 0
     for (const r of rows) {
         totalQty += r.order_qty
+        totalRegularQty += r.baseline_qty
+        totalHolidayIncrementQty += r.holiday_increment_qty
         totalCost += countCost(r)
         totalLeftoverCost += r.leftover_cost ?? 0
         totalLeftoverQty += r.leftover_qty
@@ -831,12 +865,15 @@ export async function forecast(params: ForecastParams): Promise<ForecastResult> 
             params: { growth, min_amount: minAmount, limit, sell_through: params.sellThrough, sort: params.sort ?? 'order_qty', dir: params.dir ?? 'desc', rounding: 'unit', baseline },
             // 只有 recent 路径才有这段窗口信息；p75 不输出
             ...(recentInfo ? { baseline: recentInfo } : {}),
+            normal_baseline: { method: 'recent56', available: normalRun != null, fallback: normalFailure },
             profit_basis:
                 'revenue = sold units × retail price, where sold = order × sell-through; profit = revenue − the cost of the whole order, so units that do not sell are charged instead of being carried. Leftover value is reported separately. Both sides are GST-inclusive.',
             totals: {
                 skus: rows.length,
                 groups: groups.length,
                 order_qty: Math.round(totalQty * 100) / 100,
+                regular_qty: Math.round(totalRegularQty * 100) / 100,
+                holiday_increment_qty: Math.round(totalHolidayIncrementQty * 100) / 100,
                 cost: Math.round(totalCost * 100) / 100,
                 revenue: Math.round(totalRevenue * 100) / 100,
                 revenue_if_sold_out: Math.round(totalGrossRevenue * 100) / 100,

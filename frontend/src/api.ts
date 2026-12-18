@@ -120,6 +120,11 @@ export interface ForecastRow {
     base_sales_per_day?: number | null
     qty_uplift?: number | null
     qty_ratio?: number | null
+    /** P1-2 normal-demand split: baseline_qty + holiday_increment_qty = order_qty */
+    normal_baseline_qty?: number | null
+    baseline_qty?: number
+    holiday_increment_qty?: number
+    below_normal_baseline?: boolean
 }
 
 export interface ForecastGroup {

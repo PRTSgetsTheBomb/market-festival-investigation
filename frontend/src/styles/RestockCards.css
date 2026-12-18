@@ -7,6 +7,9 @@
 .rp-table thead tr > :first-child { z-index: 3; }
 .rp-table tr:last-child td { border-bottom: none; }
 .rp-table tbody tr:hover td { background: #f6f9ff; }
+/* P1-2 新增拆分列后，桌面宽度下收紧表格内边距与商品列宽度，避免 Status / Action 被挤出可视区 */
+.rp-table th, .rp-table td { padding: 8px 8px; }
+.rp-table .rp-product button { width: clamp(150px, 14vw, 220px); }
 .rp .rp-product { display: flex; align-items: center; gap: 10px; }
 .rp .rp-product > span { flex: 0 0 34px; line-height: 34px; border-radius: 9px; background: #edf3ff; color: #264b9f; text-align: center; font-weight: 700; }
 .rp .rp-product button, .rp th button, .rp button.rp-text { text-align: inherit; padding: 0px; background: transparent; border: none; color: inherit; min-height: 26px; }
@@ -25,13 +28,14 @@
 .rp-cards thead { display: none; }
 .rp-cards tbody { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 295px), 1fr)); }
 .rp-cards tr { display: grid; grid-template-columns: repeat(6, minmax(0px, 1fr)); align-items: center; padding: 14px; border: 1px solid #dfe5ef; border-radius: 12px; gap: 10px 4px; }
-.rp-cards td { grid-column: span 3; white-space: normal; border: none; text-align: left; padding: 0px; overflow-wrap: anywhere; }
+.rp-cards td { grid-column: span 2; white-space: normal; border: none; text-align: left; padding: 0px; overflow-wrap: anywhere; }
 .rp-cards td:first-child { grid-column: span 6; border-bottom: 1px solid #edf0f5; padding-bottom: 10px; }
 .rp-cards .rp-product button { width: 100%; }
-.rp-cards td:nth-child(n+2):nth-child(-n+4) { grid-column: span 2; align-self: start; }
-.rp-cards td:last-child { text-align: right; }
+.rp-cards td:last-child { grid-column: span 6; text-align: right; }
 .rp-cards td[data-label]::before { display: block; content: attr(data-label); font-size: 11px; color: #606f86; margin-bottom: 3px; }
-.rp-cards td:nth-child(6) strong { font-size: 17px; }
+.rp-cards td:nth-child(9) strong { font-size: 17px; }
+.rp-inc { color: #1a7f37; font-weight: 600; }
+.rp-zero { color: #606f86; }
 @media (max-width: 680px) {
   .rp-table tr > :first-child { position: static; }
   .rp-table thead tr > :first-child { position: sticky; left: auto; }
