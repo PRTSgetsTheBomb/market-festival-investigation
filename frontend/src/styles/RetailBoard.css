@@ -158,8 +158,33 @@
    商品名列，中间空出一大段、右边几列挤成一团。商品名的省略靠列内的 span 控制。 */
 .board-movers { display: flex; flex-direction: column; gap: 6px; }
 .board-panel--wide { grid-column: 1 / -1; }
-/* 窄屏时表格横向滚动，比藏列更可预期 */
+/* 窄屏时表格横向滚动，比藏列更可预期。
+   注意：overflow-x:auto 会连带把 overflow-y 变成 auto，表头 .tip 向上弹出的伪元素
+   会被这个滚动容器裁掉（看起来像没渲染）。桌面宽度足够时不设裁剪；所有宽度下把
+   表头提示框改为向下弹出，避免被容器上边缘切掉。 */
 .board-mover-scroll { overflow-x: auto; }
+@media (min-width: 760px) {
+  .board-mover-scroll { overflow: visible; }
+}
+.board-mover-table thead .tip::after {
+  top: calc(100% + 8px);
+  bottom: auto;
+  transform: translateY(-4px);
+  z-index: 40;
+  /* 表头 th 的 text-transform: uppercase 会被伪元素继承，提示文案保持原句大小写 */
+  text-transform: none;
+  letter-spacing: 0;
+}
+.board-mover-table thead .tip::before {
+  top: calc(100% + 2px);
+  bottom: auto;
+  border-top-color: transparent;
+  border-bottom-color: #23252b;
+}
+.board-mover-table thead .tip:hover::after,
+.board-mover-table thead .tip:focus-visible::after {
+  transform: translateY(0);
+}
 .board-mover-table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 11.5px; }
 .board-mover-table thead th { padding: 0 10px 4px 0; border-bottom: 1px solid #eef1f3; font-size: 10px; font-weight: 500; color: #6e7781; text-align: left; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; }
 .board-mover-table thead th.num { text-align: right; padding: 0 0 4px 10px; }
